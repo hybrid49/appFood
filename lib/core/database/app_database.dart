@@ -1,0 +1,499 @@
+import 'dart:convert';
+
+import 'package:path/path.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:sqflite/sqflite.dart';
+
+import '../../shared/models/recipe.dart';
+
+class CookedRecipe {
+  const CookedRecipe({
+    required this.recipeId,
+    required this.title,
+    this.image,
+    required this.cookedAt,
+    this.readyInMinutes,
+    this.vegetarian = false,
+    this.vegan = false,
+  });
+
+  final int recipeId;
+  final String title;
+  final String? image;
+  final DateTime cookedAt;
+  final int? readyInMinutes;
+  final bool vegetarian;
+  final bool vegan;
+
+  RecipeSummary toSummary() => RecipeSummary(
+        id: recipeId,
+        title: title,
+        image: image,
+        readyInMinutes: readyInMinutes,
+        vegetarian: vegetarian,
+        vegan: vegan,
+      );
+}
+
+class AppDatabase {
+  AppDatabase._();
+  static final AppDatabase instance = AppDatabase._();
+
+  Database? _db;
+
+  Future<Database> get database async {
+    if (_db != null) return _db!;
+    _db = await _open();
+    return _db!;
+  }
+
+  Future<Database> _open() async {
+    final dir = await getApplicationDocumentsDirectory();
+    final path = join(dir.path, 'app_food.db');
+    return openDatabase(
+      path,
+      version: 3,
+      onCreate: (db, version) async {
+        await _createV1(db);
+        await _upgradeToV2(db);
+        await _upgradeToV3(db);
+      },
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) await _upgradeToV2(db);
+        if (oldVersion < 3) await _upgradeToV3(db);
+      },
+    );
+  }
+
+  Future<void> _createV1(Database db) async {
+    await db.execute('''
+      CREATE TABLE recipes_cache (
+        id INTEGER PRIMARY KEY,
+        title TEXT NOT NULL,
+        image TEXT,
+        ready_in_minutes INTEGER,
+        servings INTEGER,
+        vegetarian INTEGER NOT NULL DEFAULT 0,
+        vegan INTEGER NOT NULL DEFAULT 0,
+        detail_json TEXT,
+        cached_at INTEGER NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE favorites (
+        recipe_id INTEGER PRIMARY KEY,
+        title TEXT NOT NULL,
+        image TEXT,
+        ready_in_minutes INTEGER,
+        servings INTEGER,
+        vegetarian INTEGER NOT NULL DEFAULT 0,
+        vegan INTEGER NOT NULL DEFAULT 0,
+        added_at INTEGER NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE fridge_items (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL UNIQUE
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE meal_plan_entries (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        date TEXT NOT NULL,
+        slot TEXT NOT NULL,
+        recipe_id INTEGER NOT NULL,
+        recipe_title TEXT NOT NULL,
+        recipe_image TEXT,
+        UNIQUE(date, slot)
+      )
+    ''');
+  }
+
+  Future<void> _upgradeToV2(Database db) async {
+    try {
+      await db.execute(
+        'ALTER TABLE meal_plan_entries ADD COLUMN servings INTEGER',
+      );
+    } catch (_) {}
+  }
+
+  Future<void> _upgradeToV3(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS cooked_history (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        recipe_id INTEGER NOT NULL,
+        title TEXT NOT NULL,
+        image TEXT,
+        ready_in_minutes INTEGER,
+        vegetarian INTEGER NOT NULL DEFAULT 0,
+        vegan INTEGER NOT NULL DEFAULT 0,
+        cooked_at INTEGER NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS shopping_checked (
+        name TEXT PRIMARY KEY,
+        checked_at INTEGER NOT NULL
+      )
+    ''');
+  }
+
+  // --- Recipes cache ---
+
+  Future<void> cacheRecipeDetail(RecipeDetail detail) async {
+    final db = await database;
+    await db.insert(
+      'recipes_cache',
+      {
+        'id': detail.id,
+        'title': detail.title,
+        'image': detail.image,
+        'ready_in_minutes': detail.readyInMinutes,
+        'servings': detail.servings,
+        'vegetarian': detail.vegetarian ? 1 : 0,
+        'vegan': detail.vegan ? 1 : 0,
+        'detail_json': jsonEncode(detail.toJson()),
+        'cached_at': DateTime.now().millisecondsSinceEpoch,
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<RecipeDetail?> getCachedRecipe(int id, {Duration ttl = const Duration(days: 7)}) async {
+    final db = await database;
+    final rows = await db.query(
+      'recipes_cache',
+      where: 'id = ?',
+      whereArgs: [id],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    final row = rows.first;
+    final cachedAt = DateTime.fromMillisecondsSinceEpoch(row['cached_at'] as int);
+    if (DateTime.now().difference(cachedAt) > ttl) return null;
+    final jsonStr = row['detail_json'] as String?;
+    if (jsonStr == null) return null;
+    return RecipeDetail.fromJson(jsonDecode(jsonStr) as Map<String, dynamic>);
+  }
+
+  Future<List<RecipeSummary>> getCachedSummaries({int limit = 40}) async {
+    final db = await database;
+    final rows = await db.query(
+      'recipes_cache',
+      orderBy: 'cached_at DESC',
+      limit: limit,
+    );
+    return rows.map(_summaryFromCacheRow).toList();
+  }
+
+  RecipeSummary _summaryFromCacheRow(Map<String, Object?> r) {
+    return RecipeSummary(
+      id: r['id'] as int,
+      title: r['title'] as String,
+      image: r['image'] as String?,
+      readyInMinutes: r['ready_in_minutes'] as int?,
+      servings: r['servings'] as int?,
+      vegetarian: (r['vegetarian'] as int) == 1,
+      vegan: (r['vegan'] as int) == 1,
+    );
+  }
+
+  // --- Favorites ---
+
+  Future<void> addFavorite(RecipeSummary recipe) async {
+    final db = await database;
+    await db.insert(
+      'favorites',
+      {
+        'recipe_id': recipe.id,
+        'title': recipe.title,
+        'image': recipe.image,
+        'ready_in_minutes': recipe.readyInMinutes,
+        'servings': recipe.servings,
+        'vegetarian': recipe.vegetarian ? 1 : 0,
+        'vegan': recipe.vegan ? 1 : 0,
+        'added_at': DateTime.now().millisecondsSinceEpoch,
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<void> removeFavorite(int recipeId) async {
+    final db = await database;
+    await db.delete('favorites', where: 'recipe_id = ?', whereArgs: [recipeId]);
+  }
+
+  Future<bool> isFavorite(int recipeId) async {
+    final db = await database;
+    final rows = await db.query(
+      'favorites',
+      where: 'recipe_id = ?',
+      whereArgs: [recipeId],
+      limit: 1,
+    );
+    return rows.isNotEmpty;
+  }
+
+  Future<List<RecipeSummary>> getFavorites() async {
+    final db = await database;
+    final rows = await db.query('favorites', orderBy: 'added_at DESC');
+    return rows
+        .map(
+          (r) => RecipeSummary(
+            id: r['recipe_id'] as int,
+            title: r['title'] as String,
+            image: r['image'] as String?,
+            readyInMinutes: r['ready_in_minutes'] as int?,
+            servings: r['servings'] as int?,
+            vegetarian: (r['vegetarian'] as int) == 1,
+            vegan: (r['vegan'] as int) == 1,
+          ),
+        )
+        .toList();
+  }
+
+  // --- Fridge ---
+
+  Future<List<FridgeItem>> getFridgeItems() async {
+    final db = await database;
+    final rows = await db.query('fridge_items', orderBy: 'name COLLATE NOCASE ASC');
+    return rows
+        .map((r) => FridgeItem(id: r['id'] as int, name: r['name'] as String))
+        .toList();
+  }
+
+  Future<void> addFridgeItem(String name) async {
+    final db = await database;
+    final cleaned = name.trim().toLowerCase();
+    if (cleaned.isEmpty) return;
+    await db.insert(
+      'fridge_items',
+      {'name': cleaned},
+      conflictAlgorithm: ConflictAlgorithm.ignore,
+    );
+  }
+
+  Future<void> removeFridgeItem(int id) async {
+    final db = await database;
+    await db.delete('fridge_items', where: 'id = ?', whereArgs: [id]);
+  }
+
+  Future<void> clearFridge() async {
+    final db = await database;
+    await db.delete('fridge_items');
+  }
+
+  // --- Meal plan ---
+
+  Future<List<MealPlanEntry>> getMealPlanBetween(DateTime start, DateTime end) async {
+    final db = await database;
+    final startKey = _dateKey(start);
+    final endKey = _dateKey(end);
+    final rows = await db.query(
+      'meal_plan_entries',
+      where: 'date >= ? AND date <= ?',
+      whereArgs: [startKey, endKey],
+      orderBy: 'date ASC, slot ASC',
+    );
+    return rows.map(_mealFromRow).toList();
+  }
+
+  Future<List<MealPlanEntry>> getAllMealPlan() async {
+    final db = await database;
+    final rows = await db.query('meal_plan_entries', orderBy: 'date ASC, slot ASC');
+    return rows.map(_mealFromRow).toList();
+  }
+
+  Future<void> upsertMealPlan({
+    required DateTime date,
+    required MealSlot slot,
+    required RecipeSummary recipe,
+    int? servings,
+  }) async {
+    final db = await database;
+    await db.insert(
+      'meal_plan_entries',
+      {
+        'date': _dateKey(date),
+        'slot': slot.storageValue,
+        'recipe_id': recipe.id,
+        'recipe_title': recipe.title,
+        'recipe_image': recipe.image,
+        'servings': servings ?? recipe.servings,
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<void> removeMealPlan(int id) async {
+    final db = await database;
+    await db.delete('meal_plan_entries', where: 'id = ?', whereArgs: [id]);
+  }
+
+  Future<void> clearMealPlanDay(DateTime date) async {
+    final db = await database;
+    await db.delete('meal_plan_entries', where: 'date = ?', whereArgs: [_dateKey(date)]);
+  }
+
+  Future<void> clearMealPlanBetween(DateTime start, DateTime end) async {
+    final db = await database;
+    await db.delete(
+      'meal_plan_entries',
+      where: 'date >= ? AND date <= ?',
+      whereArgs: [_dateKey(start), _dateKey(end)],
+    );
+  }
+
+  /// Copie le menu d'une semaine source vers une semaine cible.
+  Future<int> copyWeekPlan({
+    required DateTime fromStart,
+    required DateTime toStart,
+  }) async {
+    final source = await getMealPlanBetween(
+      fromStart,
+      fromStart.add(const Duration(days: 6)),
+    );
+    await clearMealPlanBetween(toStart, toStart.add(const Duration(days: 6)));
+    var count = 0;
+    for (final entry in source) {
+      final dayOffset = entry.date.difference(
+        DateTime(fromStart.year, fromStart.month, fromStart.day),
+      ).inDays;
+      final targetDate = toStart.add(Duration(days: dayOffset));
+      await upsertMealPlan(
+        date: targetDate,
+        slot: entry.slot,
+        recipe: RecipeSummary(
+          id: entry.recipeId,
+          title: entry.recipeTitle,
+          image: entry.recipeImage,
+          servings: entry.servings,
+        ),
+        servings: entry.servings,
+      );
+      count++;
+    }
+    return count;
+  }
+
+  MealPlanEntry _mealFromRow(Map<String, Object?> r) {
+    final dateStr = r['date'] as String;
+    final parts = dateStr.split('-');
+    return MealPlanEntry(
+      id: r['id'] as int,
+      date: DateTime(int.parse(parts[0]), int.parse(parts[1]), int.parse(parts[2])),
+      slot: MealSlotX.fromStorage(r['slot'] as String),
+      recipeId: r['recipe_id'] as int,
+      recipeTitle: r['recipe_title'] as String,
+      recipeImage: r['recipe_image'] as String?,
+      servings: r['servings'] as int?,
+    );
+  }
+
+  // --- Cooked history ---
+
+  Future<void> markCooked(RecipeSummary recipe) async {
+    final db = await database;
+    await db.insert('cooked_history', {
+      'recipe_id': recipe.id,
+      'title': recipe.title,
+      'image': recipe.image,
+      'ready_in_minutes': recipe.readyInMinutes,
+      'vegetarian': recipe.vegetarian ? 1 : 0,
+      'vegan': recipe.vegan ? 1 : 0,
+      'cooked_at': DateTime.now().millisecondsSinceEpoch,
+    });
+  }
+
+  Future<List<CookedRecipe>> getCookedHistory({int limit = 50}) async {
+    final db = await database;
+    final rows = await db.query(
+      'cooked_history',
+      orderBy: 'cooked_at DESC',
+      limit: limit,
+    );
+    return rows
+        .map(
+          (r) => CookedRecipe(
+            recipeId: r['recipe_id'] as int,
+            title: r['title'] as String,
+            image: r['image'] as String?,
+            cookedAt: DateTime.fromMillisecondsSinceEpoch(r['cooked_at'] as int),
+            readyInMinutes: r['ready_in_minutes'] as int?,
+            vegetarian: (r['vegetarian'] as int) == 1,
+            vegan: (r['vegan'] as int) == 1,
+          ),
+        )
+        .toList();
+  }
+
+  Future<Set<int>> getRecentlyCookedIds({int withinDays = 14}) async {
+    final db = await database;
+    final since = DateTime.now()
+        .subtract(Duration(days: withinDays))
+        .millisecondsSinceEpoch;
+    final rows = await db.query(
+      'cooked_history',
+      columns: ['recipe_id'],
+      where: 'cooked_at >= ?',
+      whereArgs: [since],
+    );
+    return rows.map((r) => r['recipe_id'] as int).toSet();
+  }
+
+  Future<void> clearCookedHistory() async {
+    final db = await database;
+    await db.delete('cooked_history');
+  }
+
+  // --- Shopping checked (persistant) ---
+
+  Future<Set<String>> getCheckedShoppingItems() async {
+    final db = await database;
+    final rows = await db.query('shopping_checked');
+    return rows.map((r) => (r['name'] as String).toLowerCase()).toSet();
+  }
+
+  Future<void> setShoppingItemChecked(String name, bool checked) async {
+    final db = await database;
+    final key = name.trim().toLowerCase();
+    if (key.isEmpty) return;
+    if (checked) {
+      await db.insert(
+        'shopping_checked',
+        {
+          'name': key,
+          'checked_at': DateTime.now().millisecondsSinceEpoch,
+        },
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    } else {
+      await db.delete('shopping_checked', where: 'name = ?', whereArgs: [key]);
+    }
+  }
+
+  Future<void> clearCheckedShoppingItems() async {
+    final db = await database;
+    await db.delete('shopping_checked');
+  }
+
+  Future<void> setAllShoppingChecked(Iterable<String> names) async {
+    final db = await database;
+    final batch = db.batch();
+    final now = DateTime.now().millisecondsSinceEpoch;
+    for (final name in names) {
+      final key = name.trim().toLowerCase();
+      if (key.isEmpty) continue;
+      batch.insert(
+        'shopping_checked',
+        {'name': key, 'checked_at': now},
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    }
+    await batch.commit(noResult: true);
+  }
+
+  String _dateKey(DateTime d) =>
+      '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+}
