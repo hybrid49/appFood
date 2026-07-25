@@ -170,10 +170,10 @@ class AppDatabase {
     );
     if (rows.isEmpty) return null;
     final row = rows.first;
+    final jsonStr = row['detail_json'] as String?;
+    if (jsonStr == null || jsonStr.isEmpty) return null;
     final cachedAt = DateTime.fromMillisecondsSinceEpoch(row['cached_at'] as int);
     if (DateTime.now().difference(cachedAt) > ttl) return null;
-    final jsonStr = row['detail_json'] as String?;
-    if (jsonStr == null) return null;
     return RecipeDetail.fromJson(jsonDecode(jsonStr) as Map<String, dynamic>);
   }
 
@@ -185,6 +185,156 @@ class AppDatabase {
       limit: limit,
     );
     return rows.map(_summaryFromCacheRow).toList();
+  }
+
+  /// Enregistre les résumés d'une recherche sans écraser un détail déjà en cache.
+  Future<void> upsertRecipeSummaries(List<RecipeSummary> recipes) async {
+    if (recipes.isEmpty) return;
+    final db = await database;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    for (final r in recipes) {
+      final existing = await db.query(
+        'recipes_cache',
+        columns: ['id', 'detail_json', 'image'],
+        where: 'id = ?',
+        whereArgs: [r.id],
+        limit: 1,
+      );
+      if (existing.isEmpty) {
+        await db.insert('recipes_cache', {
+          'id': r.id,
+          'title': r.title,
+          'image': r.image,
+          'ready_in_minutes': r.readyInMinutes,
+          'servings': r.servings,
+          'vegetarian': r.vegetarian ? 1 : 0,
+          'vegan': r.vegan ? 1 : 0,
+          'detail_json': null,
+          'cached_at': now,
+        });
+      } else {
+        await db.update(
+          'recipes_cache',
+          {
+            'title': r.title,
+            'image': r.image ?? existing.first['image'],
+            'ready_in_minutes': r.readyInMinutes,
+            'servings': r.servings,
+            'vegetarian': r.vegetarian ? 1 : 0,
+            'vegan': r.vegan ? 1 : 0,
+            'cached_at': now,
+          },
+          where: 'id = ?',
+          whereArgs: [r.id],
+        );
+      }
+    }
+  }
+
+  /// Bibliothèque locale : favoris + cache + historique + menu (sans API).
+  /// [diet] : null = tous, 'vegan', 'vegetarian'
+  /// [source] : all | favorites | cooked | viewed
+  Future<List<RecipeSummary>> searchLocalLibrary({
+    String? query,
+    String? diet,
+    int? maxReadyTime,
+    String source = 'all',
+  }) async {
+    final byId = <int, RecipeSummary>{};
+    final favoriteIds = <int>{};
+    final cookedIds = <int>{};
+    final viewedIds = <int>{};
+
+    void put(RecipeSummary r) {
+      final existing = byId[r.id];
+      if (existing == null) {
+        byId[r.id] = r;
+        return;
+      }
+      byId[r.id] = RecipeSummary(
+        id: r.id,
+        title: r.title.isNotEmpty ? r.title : existing.title,
+        image: r.image ?? existing.image,
+        readyInMinutes: r.readyInMinutes ?? existing.readyInMinutes,
+        servings: r.servings ?? existing.servings,
+        vegetarian: r.vegetarian || existing.vegetarian,
+        vegan: r.vegan || existing.vegan,
+      );
+    }
+
+    final favorites = await getFavorites();
+    for (final r in favorites) {
+      favoriteIds.add(r.id);
+      put(r);
+    }
+
+    final db = await database;
+    final cacheRows = await db.query('recipes_cache', orderBy: 'cached_at DESC');
+    for (final row in cacheRows) {
+      final summary = _summaryFromCacheRow(row);
+      viewedIds.add(summary.id);
+      put(summary);
+    }
+
+    final cooked = await getCookedHistory(limit: 100);
+    for (final c in cooked) {
+      cookedIds.add(c.recipeId);
+      put(c.toSummary());
+    }
+
+    for (final entry in await getAllMealPlan()) {
+      put(
+        RecipeSummary(
+          id: entry.recipeId,
+          title: entry.recipeTitle,
+          image: entry.recipeImage,
+          servings: entry.servings,
+        ),
+      );
+    }
+
+    var results = byId.values.toList();
+
+    switch (source) {
+      case 'favorites':
+        results = results.where((r) => favoriteIds.contains(r.id)).toList();
+      case 'cooked':
+        results = results.where((r) => cookedIds.contains(r.id)).toList();
+      case 'viewed':
+        results = results.where((r) => viewedIds.contains(r.id)).toList();
+      default:
+        break;
+    }
+
+    final q = query?.trim().toLowerCase();
+    if (q != null && q.isNotEmpty) {
+      results = results.where((r) => r.title.toLowerCase().contains(q)).toList();
+    }
+
+    if (diet == 'vegan') {
+      results = results.where((r) => r.vegan).toList();
+    }
+
+    if (maxReadyTime != null) {
+      results = results
+          .where(
+            (r) => r.readyInMinutes == null || r.readyInMinutes! <= maxReadyTime,
+          )
+          .toList();
+    }
+
+    // Favoris d'abord, puis alpha
+    results.sort((a, b) {
+      final aFav = favoriteIds.contains(a.id) ? 0 : 1;
+      final bFav = favoriteIds.contains(b.id) ? 0 : 1;
+      if (aFav != bFav) return aFav.compareTo(bFav);
+      return a.title.toLowerCase().compareTo(b.title.toLowerCase());
+    });
+    return results;
+  }
+
+  Future<int> localLibraryCount() async {
+    return (await searchLocalLibrary()).length;
   }
 
   RecipeSummary _summaryFromCacheRow(Map<String, Object?> r) {

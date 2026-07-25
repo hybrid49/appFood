@@ -1,0 +1,278 @@
+[
+  {
+    "id": -1001,
+    "title": "Quiche aux légumes et comté",
+    "image": null,
+    "readyInMinutes": 50,
+    "servings": 6,
+    "vegetarian": true,
+    "vegan": false,
+    "ingredients": [
+      {"name": "comté", "original": "150 g de comté râpé", "amount": 150, "unit": "g"},
+      {"name": "pâte brisée", "original": "1 pâte brisée", "amount": 1, "unit": ""},
+      {"name": "œufs", "original": "3 œufs", "amount": 3, "unit": ""},
+      {"name": "crème fraîche", "original": "20 cl de crème fraîche", "amount": 20, "unit": "cl"},
+      {"name": "courgette", "original": "1 courgette", "amount": 1, "unit": ""},
+      {"name": "oignon", "original": "1 oignon", "amount": 1, "unit": ""},
+      {"name": "sel", "original": "sel", "amount": null, "unit": null},
+      {"name": "poivre", "original": "poivre", "amount": null, "unit": null}
+    ],
+    "steps": [
+      {"number": 1, "step": "Préchauffez le four à 180°C. Étalez la pâte dans un moule."},
+      {"number": 2, "step": "Faites revenir l'oignon et la courgette coupée en dés."},
+      {"number": 3, "step": "Battez les œufs avec la crème, salez, poivrez."},
+      {"number": 4, "step": "Répartissez les légumes, ajoutez le comté, versez l'appareil."},
+      {"number": 5, "step": "Enfournez 35 à 40 minutes jusqu'à ce que la quiche soit dorée."}
+    ]
+  },
+  {
+    "id": -1002,
+    "title": "Gratin de pommes de terre au comté",
+    "image": null,
+    "readyInMinutes": 60,
+    "servings": 4,
+    "vegetarian": true,
+    "vegan": false,
+    "ingredients": [
+      {"name": "pommes de terre", "original": "800 g de pommes de terre", "amount": 800, "unit": "g"},
+      {"name": "comté", "original": "200 g de comté râpé", "amount": 200, "unit": "g"},
+      {"name": "crème", "original": "30 cl de crème liquide", "amount": 30, "unit": "cl"},
+      {"name": "ail", "original": "1 gousse d'ail", "amount": 1, "unit": ""},
+      {"name": "muscade", "original": "1 pincée de muscade", "amount": 1, "unit": "pincée"},
+      {"name": "beurre", "original": "20 g de beurre", "amount": 20, "unit": "g"},
+      {"name": "sel", "original": "sel", "amount": null, "unit": null},
+      {"name": "poivre", "original": "poivre", "amount": null, "unit": null}
+    ],
+    "steps": [
+      {"number": 1, "step": "Préchauffez le four à 180°C. Beurrez un plat à gratin."},
+      {"number": 2, "step": "Épluchez et coupez les pommes de terre en fines rondelles."},
+      {"number": 3, "step": "Alternez pommes de terre et comté dans le plat."},
+      {"number": 4, "step": "Mélangez crème, ail écrasé, muscade, sel et poivre ; versez."},
+      {"number": 5, "step": "Enfournez 45 à 50 minutes. Laissez reposer 5 minutes avant de servir."}
+    ]
+  },
+  {
+    "id": -1003,
+    "title": "Croque-monsieur végétarien au comté",
+    "image": null,
+    "readyInMinutes": 20,
+    "servings": 2,
+    "vegetarian": true,
+    "vegan": false,
+    "ingredients": [
+      {"name": "pain de mie", "original": "4 tranches de pain de mie", "amount": 4, "unit": ""},
+      {"name": "comté", "original": "100 g de comté", "amount": 100, "unit": "g"},
+      {"name": "beurre", "original": "beurre", "amount": 20, "unit": "g"},
+      {"name": "moutarde", "original": "1 c. à c. de moutarde", "amount": 1, "unit": "c. à c."},
+      {"name": "épinards", "original": "une poignée d'épinards frais", "amount": 50, "unit": "g"}
+    ],
+    "steps": [
+      {"number": 1, "step": "Beurrez le pain, étalez un peu de moutarde."},
+      {"number": 2, "step": "Garnissez de comté et d'épinards, refermez."},
+      {"number": 3, "step": "Faites dorer à la poêle 3 à 4 minutes de chaque côté."}
+    ]
+  },
+  {
+    "id": -1004,
+    "title": "Salade tiède de lentilles au chèvre",
+    "image": null,
+    "readyInMinutes": 30,
+    "servings": 2,
+    "vegetarian": true,
+    "vegan": false,
+    "ingredients": [
+      {"name": "lentilles vertes", "original": "200 g de lentilles vertes", "amount": 200, "unit": "g"},
+      {"name": "chèvre frais", "original": "100 g de chèvre frais", "amount": 100, "unit": "g"},
+      {"name": "échalote", "original": "1 échalote", "amount": 1, "unit": ""},
+      {"name": "vinaigre de cidre", "original": "2 c. à s. de vinaigre de cidre", "amount": 2, "unit": "c. à s."},
+      {"name": "huile d'olive", "original": "3 c. à s. d'huile d'olive", "amount": 3, "unit": "c. à s."},
+      {"name": "persil", "original": "persil ciselé", "amount": null, "unit": null}
+    ],
+    "steps": [
+      {"number": 1, "step": "Faites cuire les lentilles 20 minutes dans de l'eau salée."},
+      {"number": 2, "step": "Égouttez, mélangez avec échalote, vinaigre et huile."},
+      {"number": 3, "step": "Ajoutez le chèvre en dés et le persil. Servez tiède."}
+    ]
+  },
+  {
+    "id": -1005,
+    "title": "Ratatouille provençale",
+    "image": null,
+    "readyInMinutes": 45,
+    "servings": 4,
+    "vegetarian": true,
+    "vegan": true,
+    "ingredients": [
+      {"name": "aubergine", "original": "1 aubergine", "amount": 1, "unit": ""},
+      {"name": "courgette", "original": "2 courgettes", "amount": 2, "unit": ""},
+      {"name": "poivron", "original": "1 poivron rouge", "amount": 1, "unit": ""},
+      {"name": "tomates", "original": "4 tomates", "amount": 4, "unit": ""},
+      {"name": "oignon", "original": "1 oignon", "amount": 1, "unit": ""},
+      {"name": "ail", "original": "2 gousses d'ail", "amount": 2, "unit": ""},
+      {"name": "huile d'olive", "original": "huile d'olive", "amount": 3, "unit": "c. à s."},
+      {"name": "herbes de Provence", "original": "herbes de Provence", "amount": null, "unit": null}
+    ],
+    "steps": [
+      {"number": 1, "step": "Coupez tous les légumes en cubes."},
+      {"number": 2, "step": "Faites revenir oignon et ail dans l'huile d'olive."},
+      {"number": 3, "step": "Ajoutez aubergine, poivron, courgette puis tomates."},
+      {"number": 4, "step": "Assaisonnez, ajoutez les herbes, mijotez 25 minutes à couvert."}
+    ]
+  },
+  {
+    "id": -1006,
+    "title": "Soupe à l'oignon gratinée",
+    "image": null,
+    "readyInMinutes": 50,
+    "servings": 4,
+    "vegetarian": true,
+    "vegan": false,
+    "ingredients": [
+      {"name": "oignons", "original": "800 g d'oignons", "amount": 800, "unit": "g"},
+      {"name": "beurre", "original": "40 g de beurre", "amount": 40, "unit": "g"},
+      {"name": "bouillon de légumes", "original": "1,2 L de bouillon de légumes", "amount": 1.2, "unit": "L"},
+      {"name": "comté", "original": "150 g de comté râpé", "amount": 150, "unit": "g"},
+      {"name": "pain", "original": "tranches de pain", "amount": 4, "unit": ""},
+      {"name": "vin blanc", "original": "10 cl de vin blanc (optionnel)", "amount": 10, "unit": "cl"}
+    ],
+    "steps": [
+      {"number": 1, "step": "Faites blondir longuement les oignons émincés dans le beurre."},
+      {"number": 2, "step": "Déglacez au vin blanc, ajoutez le bouillon, mijotez 20 minutes."},
+      {"number": 3, "step": "Versez dans des bols, posez le pain et le comté."},
+      {"number": 4, "step": "Passez au gril jusqu'à ce que le fromage soit bien doré."}
+    ]
+  },
+  {
+    "id": -1007,
+    "title": "Tarte flambée végétarienne (flammekueche)",
+    "image": null,
+    "readyInMinutes": 35,
+    "servings": 4,
+    "vegetarian": true,
+    "vegan": false,
+    "ingredients": [
+      {"name": "pâte à pizza", "original": "1 pâte fine type pizza", "amount": 1, "unit": ""},
+      {"name": "fromage blanc", "original": "200 g de fromage blanc", "amount": 200, "unit": "g"},
+      {"name": "crème fraîche", "original": "100 g de crème fraîche", "amount": 100, "unit": "g"},
+      {"name": "oignons", "original": "2 oignons", "amount": 2, "unit": ""},
+      {"name": "emmental", "original": "80 g d'emmental râpé", "amount": 80, "unit": "g"},
+      {"name": "muscade", "original": "muscade", "amount": null, "unit": null}
+    ],
+    "steps": [
+      {"number": 1, "step": "Préchauffez le four à 220°C."},
+      {"number": 2, "step": "Mélangez fromage blanc, crème et muscade."},
+      {"number": 3, "step": "Étalez sur la pâte, ajoutez oignons émincés et emmental."},
+      {"number": 4, "step": "Enfournez 12 à 15 minutes jusqu'à ce que ce soit croustillant."}
+    ]
+  },
+  {
+    "id": -1008,
+    "title": "Omelette aux champignons et comté",
+    "image": null,
+    "readyInMinutes": 15,
+    "servings": 1,
+    "vegetarian": true,
+    "vegan": false,
+    "ingredients": [
+      {"name": "œufs", "original": "3 œufs", "amount": 3, "unit": ""},
+      {"name": "champignons", "original": "100 g de champignons", "amount": 100, "unit": "g"},
+      {"name": "comté", "original": "40 g de comté", "amount": 40, "unit": "g"},
+      {"name": "beurre", "original": "une noix de beurre", "amount": 10, "unit": "g"},
+      {"name": "ciboulette", "original": "ciboulette", "amount": null, "unit": null}
+    ],
+    "steps": [
+      {"number": 1, "step": "Faites revenir les champignons dans le beurre."},
+      {"number": 2, "step": "Battez les œufs, salez, poivrez."},
+      {"number": 3, "step": "Versez dans la poêle, ajoutez comté et ciboulette, pliez l'omelette."}
+    ]
+  },
+  {
+    "id": -1009,
+    "title": "Poêlée de légumes et quinoa",
+    "image": null,
+    "readyInMinutes": 30,
+    "servings": 2,
+    "vegetarian": true,
+    "vegan": true,
+    "ingredients": [
+      {"name": "quinoa", "original": "150 g de quinoa", "amount": 150, "unit": "g"},
+      {"name": "poivron", "original": "1 poivron", "amount": 1, "unit": ""},
+      {"name": "courgette", "original": "1 courgette", "amount": 1, "unit": ""},
+      {"name": "pois chiches", "original": "200 g de pois chiches cuits", "amount": 200, "unit": "g"},
+      {"name": "huile d'olive", "original": "huile d'olive", "amount": 2, "unit": "c. à s."},
+      {"name": "cumin", "original": "1 c. à c. de cumin", "amount": 1, "unit": "c. à c."}
+    ],
+    "steps": [
+      {"number": 1, "step": "Faites cuire le quinoa selon les instructions du paquet."},
+      {"number": 2, "step": "Faites revenir les légumes et les pois chiches avec le cumin."},
+      {"number": 3, "step": "Mélangez au quinoa, rectifiez l'assaisonnement et servez."}
+    ]
+  },
+  {
+    "id": -1010,
+    "title": "Cake salé tomates séchées et comté",
+    "image": null,
+    "readyInMinutes": 55,
+    "servings": 8,
+    "vegetarian": true,
+    "vegan": false,
+    "ingredients": [
+      {"name": "farine", "original": "200 g de farine", "amount": 200, "unit": "g"},
+      {"name": "œufs", "original": "3 œufs", "amount": 3, "unit": ""},
+      {"name": "lait", "original": "10 cl de lait", "amount": 10, "unit": "cl"},
+      {"name": "huile", "original": "10 cl d'huile", "amount": 10, "unit": "cl"},
+      {"name": "comté", "original": "120 g de comté râpé", "amount": 120, "unit": "g"},
+      {"name": "tomates séchées", "original": "80 g de tomates séchées", "amount": 80, "unit": "g"},
+      {"name": "levure chimique", "original": "1 sachet de levure chimique", "amount": 1, "unit": ""}
+    ],
+    "steps": [
+      {"number": 1, "step": "Préchauffez le four à 180°C."},
+      {"number": 2, "step": "Mélangez farine, levure, œufs, lait et huile."},
+      {"number": 3, "step": "Incorporez comté et tomates séchées coupées."},
+      {"number": 4, "step": "Versez dans un moule et enfournez 40 à 45 minutes."}
+    ]
+  },
+  {
+    "id": -1011,
+    "title": "Endives braisées au comté",
+    "image": null,
+    "readyInMinutes": 40,
+    "servings": 2,
+    "vegetarian": true,
+    "vegan": false,
+    "ingredients": [
+      {"name": "endives", "original": "4 endives", "amount": 4, "unit": ""},
+      {"name": "comté", "original": "80 g de comté", "amount": 80, "unit": "g"},
+      {"name": "beurre", "original": "20 g de beurre", "amount": 20, "unit": "g"},
+      {"name": "crème", "original": "10 cl de crème", "amount": 10, "unit": "cl"},
+      {"name": "citron", "original": "jus d'un demi-citron", "amount": 0.5, "unit": ""}
+    ],
+    "steps": [
+      {"number": 1, "step": "Faites dorer les endives dans le beurre avec le jus de citron."},
+      {"number": 2, "step": "Ajoutez un fond d'eau, couvrez et braisez 20 minutes."},
+      {"number": 3, "step": "Nappez de crème, parsemez de comté, gratinez 5 minutes."}
+    ]
+  },
+  {
+    "id": -1012,
+    "title": "Pâtes au pesto de basilic",
+    "image": null,
+    "readyInMinutes": 20,
+    "servings": 2,
+    "vegetarian": true,
+    "vegan": false,
+    "ingredients": [
+      {"name": "pâtes", "original": "200 g de pâtes", "amount": 200, "unit": "g"},
+      {"name": "basilic", "original": "1 bouquet de basilic", "amount": 1, "unit": ""},
+      {"name": "parmesan", "original": "40 g de parmesan", "amount": 40, "unit": "g"},
+      {"name": "pignons", "original": "30 g de pignons", "amount": 30, "unit": "g"},
+      {"name": "ail", "original": "1 gousse d'ail", "amount": 1, "unit": ""},
+      {"name": "huile d'olive", "original": "8 c. à s. d'huile d'olive", "amount": 8, "unit": "c. à s."}
+    ],
+    "steps": [
+      {"number": 1, "step": "Mixez basilic, ail, pignons, parmesan et huile pour faire le pesto."},
+      {"number": 2, "step": "Faites cuire les pâtes al dente."},
+      {"number": 3, "step": "Mélangez les pâtes avec le pesto et servez aussitôt."}
+    ]
+  }
+]

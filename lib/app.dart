@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import 'core/theme/app_theme.dart';
-import 'features/favorites/presentation/favorites_screen.dart';
 import 'features/fridge/presentation/fridge_screen.dart';
 import 'features/history/presentation/history_screen.dart';
+import 'features/library/presentation/library_screen.dart';
 import 'features/meal_plan/presentation/batch_cooking_screen.dart';
 import 'features/meal_plan/presentation/shopping_list_screen.dart';
 import 'features/meal_plan/presentation/week_plan_screen.dart';
@@ -52,8 +52,8 @@ GoRouter createRouter() {
           StatefulShellBranch(
             routes: [
               GoRoute(
-                path: '/favorites',
-                builder: (context, state) => const FavoritesScreen(),
+                path: '/library',
+                builder: (context, state) => const LibraryScreen(),
               ),
             ],
           ),
@@ -119,9 +119,9 @@ class _ScaffoldWithNav extends StatelessWidget {
         },
         destinations: const [
           NavigationDestination(
-            icon: Icon(Icons.restaurant_menu_outlined),
-            selectedIcon: Icon(Icons.restaurant_menu),
-            label: 'Recettes',
+            icon: Icon(Icons.explore_outlined),
+            selectedIcon: Icon(Icons.explore),
+            label: 'Découvrir',
           ),
           NavigationDestination(
             icon: Icon(Icons.kitchen_outlined),
@@ -134,9 +134,9 @@ class _ScaffoldWithNav extends StatelessWidget {
             label: 'Menu',
           ),
           NavigationDestination(
-            icon: Icon(Icons.favorite_border),
-            selectedIcon: Icon(Icons.favorite),
-            label: 'Favoris',
+            icon: Icon(Icons.bookmarks_outlined),
+            selectedIcon: Icon(Icons.bookmarks),
+            label: 'Bibliothèque',
           ),
         ],
       ),

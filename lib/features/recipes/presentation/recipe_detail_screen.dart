@@ -9,6 +9,7 @@ import '../../../core/network/spoonacular_client.dart';
 import '../../../core/providers/providers.dart';
 import '../../../core/utils/serving_scaler.dart';
 import '../../../shared/models/recipe.dart';
+import '../../library/presentation/library_screen.dart';
 
 final _recipeDetailProvider =
     FutureProvider.autoDispose.family<RecipeDetail, int>((ref, id) async {
@@ -106,6 +107,7 @@ class _RecipeDetailScreenState extends ConsumerState<RecipeDetailScreen> {
                           );
                       ref.invalidate(_isFavoriteProvider(widget.recipeId));
                       ref.invalidate(favoritesProvider);
+                      ref.invalidate(libraryRecipesProvider);
                     },
                     icon: Icon(isFav ? Icons.favorite : Icons.favorite_border),
                   ),

@@ -1,5 +1,7 @@
+import '../../../core/data/french_recipe_store.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/i18n/ingredient_translator.dart';
+import '../../../core/i18n/search_query_normalizer.dart';
 import '../../../core/network/spoonacular_client.dart';
 import '../../../shared/models/recipe.dart';
 
@@ -30,10 +32,21 @@ class RecipeRepository {
     List<String> excludeIngredients = const [],
     Set<int> excludeRecipeIds = const {},
   }) async {
+    // Base FR embarquée en premier (comté, ratatouille, etc.).
+    final localFr = await FrenchRecipeStore.instance.search(
+      query: SearchQueryNormalizer.toLocalFrenchQuery(query),
+      veganOnly: diet == DietFilter.vegan,
+      maxReadyTime: maxReadyTime,
+    );
+    final localFiltered = localFr
+        .where((r) => !excludeRecipeIds.contains(r.id))
+        .toList();
+
+    final spoonacularQuery = SearchQueryNormalizer.toSpoonacularQuery(query);
     try {
       final englishExclusions = IngredientTranslator.listToEnglish(excludeIngredients);
       final data = await _client.complexSearch(
-        query: query,
+        query: spoonacularQuery.isEmpty ? query : spoonacularQuery,
         diet: diet.apiValue,
         number: number + excludeRecipeIds.length,
         offset: offset,
@@ -53,26 +66,60 @@ class RecipeRepository {
                 r.readyInMinutes == null || r.readyInMinutes! <= maxReadyTime)
             .toList();
       }
-      return recipes.take(number).toList();
+
+      // Fusion : recettes FR d'abord, puis API (dédupliquer par titre).
+      final seenTitles = <String>{};
+      final merged = <RecipeSummary>[];
+      for (final r in [...localFiltered, ...recipes]) {
+        final key = r.title.toLowerCase().trim();
+        if (seenTitles.contains(key)) continue;
+        seenTitles.add(key);
+        merged.add(r);
+      }
+      final page = merged.take(number).toList();
+      await _db.upsertRecipeSummaries(page);
+      for (final r in localFiltered) {
+        final detail = await FrenchRecipeStore.instance.byId(r.id);
+        if (detail != null) await _db.cacheRecipeDetail(detail);
+      }
+      return page;
     } on QuotaExceededException {
-      var cached = await _db.getCachedSummaries();
-      cached = _applyLocalFilters(
-        cached,
+      return _fallbackSearch(
+        localFiltered: localFiltered,
         maxReadyTime: maxReadyTime,
         excludeRecipeIds: excludeRecipeIds,
+        number: number,
       );
-      if (cached.isNotEmpty) return cached;
-      rethrow;
     } on ApiException {
-      var cached = await _db.getCachedSummaries();
-      cached = _applyLocalFilters(
-        cached,
+      return _fallbackSearch(
+        localFiltered: localFiltered,
         maxReadyTime: maxReadyTime,
         excludeRecipeIds: excludeRecipeIds,
+        number: number,
       );
-      if (cached.isNotEmpty) return cached;
-      rethrow;
     }
+  }
+
+  Future<List<RecipeSummary>> _fallbackSearch({
+    required List<RecipeSummary> localFiltered,
+    int? maxReadyTime,
+    Set<int> excludeRecipeIds = const {},
+    int number = 20,
+  }) async {
+    var cached = await _db.getCachedSummaries();
+    cached = _applyLocalFilters(
+      cached,
+      maxReadyTime: maxReadyTime,
+      excludeRecipeIds: excludeRecipeIds,
+    );
+    final seen = localFiltered.map((r) => r.id).toSet();
+    final merged = [
+      ...localFiltered,
+      ...cached.where((r) => !seen.contains(r.id)),
+    ];
+    if (merged.isNotEmpty) return merged.take(number).toList();
+    if (localFiltered.isNotEmpty) return localFiltered;
+    throw ApiException('Aucune recette trouvée (hors ligne).');
   }
 
   List<RecipeSummary> _applyLocalFilters(
@@ -92,6 +139,15 @@ class RecipeRepository {
   }
 
   Future<RecipeDetail> getRecipeDetail(int id) async {
+    // IDs négatifs = recettes françaises embarquées.
+    if (id < 0) {
+      final fr = await FrenchRecipeStore.instance.byId(id);
+      if (fr != null) {
+        await _db.cacheRecipeDetail(fr);
+        return fr;
+      }
+    }
+
     final cached = await _db.getCachedRecipe(id);
     if (cached != null) return cached;
 
@@ -126,22 +182,35 @@ class RecipeRepository {
         .map((e) => e.toLowerCase())
         .toSet();
 
-    final raw = await _client.findByIngredients(
-      ingredients: englishIngredients,
-      number: number,
-      ranking: 2,
-      ignorePantry: true,
+    // Match local French recipes against fridge ingredients.
+    final frMatches = await _matchFrenchFridge(
+      ingredients: ingredients,
+      maxMissing: maxMissing,
+      dietFilter: dietFilter,
+      excludeRecipeIds: excludeRecipeIds,
     );
 
-    var results = raw
-        .map((e) => RecipeSummary.fromByIngredientsJson(e as Map<String, dynamic>))
-        .map(_localizeSummaryIngredients)
-        .where((r) => (r.missedIngredientCount ?? 99) <= maxMissing)
-        .where((r) => !excludeRecipeIds.contains(r.id))
-        .toList();
+    List<RecipeSummary> apiResults = [];
+    try {
+      final raw = await _client.findByIngredients(
+        ingredients: englishIngredients,
+        number: number,
+        ranking: 2,
+        ignorePantry: true,
+      );
+
+      apiResults = raw
+          .map((e) => RecipeSummary.fromByIngredientsJson(e as Map<String, dynamic>))
+          .map(_localizeSummaryIngredients)
+          .where((r) => (r.missedIngredientCount ?? 99) <= maxMissing)
+          .where((r) => !excludeRecipeIds.contains(r.id))
+          .toList();
+    } catch (_) {
+      // Hors ligne / quota : on s'appuie sur la base FR.
+    }
 
     if (excludeEn.isNotEmpty) {
-      results = results.where((r) {
+      apiResults = apiResults.where((r) {
         final used = r.usedIngredients.map((e) => e.toLowerCase());
         final missed = r.missedIngredients.map((e) => e.toLowerCase());
         for (final ex in excludeEn) {
@@ -152,6 +221,7 @@ class RecipeRepository {
       }).toList();
     }
 
+    var results = [...frMatches, ...apiResults];
     results.sort((a, b) {
       final miss = (a.missedIngredientCount ?? 0).compareTo(b.missedIngredientCount ?? 0);
       if (miss != 0) return miss;
@@ -189,6 +259,80 @@ class RecipeRepository {
     }
 
     return results;
+  }
+
+  Future<List<RecipeSummary>> _matchFrenchFridge({
+    required List<String> ingredients,
+    required int maxMissing,
+    DietFilter? dietFilter,
+    Set<int> excludeRecipeIds = const {},
+  }) async {
+    final fridge = ingredients.map((e) => e.toLowerCase().trim()).toList();
+    final all = await FrenchRecipeStore.instance.all();
+    final out = <RecipeSummary>[];
+
+    for (final detail in all) {
+      if (excludeRecipeIds.contains(detail.id)) continue;
+      if (dietFilter == DietFilter.vegan && !detail.vegan) continue;
+      if (dietFilter == DietFilter.vegetarian &&
+          !(detail.vegetarian || detail.vegan)) {
+        continue;
+      }
+
+      final pantry = const {
+        'sel',
+        'poivre',
+        'huile',
+        'huile d\'olive',
+        'eau',
+        'beurre',
+        'muscade',
+      };
+      final recipeIngs = detail.ingredients
+          .map((i) => i.name.toLowerCase())
+          .where((n) => n.isNotEmpty && !pantry.contains(n))
+          .toList();
+      if (recipeIngs.isEmpty) continue;
+
+      final used = <String>[];
+      final missed = <String>[];
+      for (final ing in recipeIngs) {
+        final hit = fridge.any(
+          (f) => ing.contains(f) || f.contains(ing) || _fuzzyFridge(f, ing),
+        );
+        if (hit) {
+          used.add(ing);
+        } else {
+          missed.add(ing);
+        }
+      }
+      if (missed.length > maxMissing) continue;
+      if (used.isEmpty) continue;
+
+      out.add(
+        RecipeSummary(
+          id: detail.id,
+          title: detail.title,
+          image: detail.image,
+          readyInMinutes: detail.readyInMinutes,
+          servings: detail.servings,
+          vegetarian: detail.vegetarian,
+          vegan: detail.vegan,
+          usedIngredientCount: used.length,
+          missedIngredientCount: missed.length,
+          usedIngredients: used,
+          missedIngredients: missed,
+        ),
+      );
+    }
+    return out;
+  }
+
+  bool _fuzzyFridge(String fridgeItem, String recipeIng) {
+    // "comte" / "comté" / "comte cheese"
+    final a = fridgeItem.replaceAll('é', 'e').replaceAll('è', 'e');
+    final b = recipeIng.replaceAll('é', 'e').replaceAll('è', 'e');
+    return a.contains(b) || b.contains(a);
   }
 
   /// Suggestions "reste du frigo" : max 3 recettes avec le moins de manquants.
@@ -299,10 +443,29 @@ class RecipeRepository {
       await _db.removeFavorite(recipe.id);
     } else {
       await _db.addFavorite(recipe);
+      await _db.upsertRecipeSummaries([recipe]);
     }
   }
 
-  Future<void> markCooked(RecipeSummary recipe) => _db.markCooked(recipe);
+  Future<void> markCooked(RecipeSummary recipe) async {
+    await _db.markCooked(recipe);
+    await _db.upsertRecipeSummaries([recipe]);
+  }
 
   Future<List<CookedRecipe>> getCookedHistory() => _db.getCookedHistory();
+
+  /// Recherche 100 % locale (favoris, cache, historique, menu).
+  Future<List<RecipeSummary>> searchLocalLibrary({
+    String? query,
+    DietFilter? diet,
+    int? maxReadyTime,
+    String source = 'all',
+  }) {
+    return _db.searchLocalLibrary(
+      query: query,
+      diet: diet == DietFilter.vegan ? 'vegan' : null,
+      maxReadyTime: maxReadyTime,
+      source: source,
+    );
+  }
 }

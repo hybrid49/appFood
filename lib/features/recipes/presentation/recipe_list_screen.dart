@@ -59,8 +59,13 @@ class _RecipeListScreenState extends ConsumerState<RecipeListScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Recettes'),
+        title: const Text('Découvrir'),
         actions: [
+          IconButton(
+            tooltip: 'Ma bibliothèque',
+            onPressed: () => context.go('/library'),
+            icon: const Icon(Icons.bookmark_outline),
+          ),
           IconButton(
             tooltip: 'Réglages',
             onPressed: () => context.push('/settings'),
@@ -76,12 +81,21 @@ class _RecipeListScreenState extends ConsumerState<RecipeListScreen> {
       body: Column(
         children: [
           Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: Text(
+              'Nouvelles recettes via Spoonacular (consomme le quota API).',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.outline,
+                  ),
+            ),
+          ),
+          Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
             child: TextField(
               controller: _controller,
               textInputAction: TextInputAction.search,
               decoration: InputDecoration(
-                hintText: 'Rechercher (ex. pasta, curry…)',
+                hintText: 'Nouvelle recherche (ex. pasta, curry…)',
                 prefixIcon: const Icon(Icons.search),
                 suffixIcon: _controller.text.isNotEmpty
                     ? IconButton(
@@ -89,6 +103,7 @@ class _RecipeListScreenState extends ConsumerState<RecipeListScreen> {
                         onPressed: () {
                           _controller.clear();
                           ref.read(searchQueryProvider.notifier).state = '';
+                          setState(() {});
                         },
                       )
                     : null,
@@ -214,6 +229,13 @@ class _ErrorView extends StatelessWidget {
               icon: const Icon(Icons.refresh),
               label: const Text('Réessayer'),
             ),
+            if (isQuota) ...[
+              const SizedBox(height: 8),
+              TextButton(
+                onPressed: () => context.go('/library'),
+                child: const Text('Voir ma bibliothèque hors ligne'),
+              ),
+            ],
           ],
         ),
       ),

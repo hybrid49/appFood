@@ -33,3 +33,4 @@ flutter:
   uses-material-design: true
   assets:
     - .env
+    - assets/recipes/french_veg.json
