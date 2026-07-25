@@ -11,6 +11,7 @@ import 'features/meal_plan/presentation/week_plan_screen.dart';
 import 'features/recipes/presentation/cooking_mode_screen.dart';
 import 'features/recipes/presentation/recipe_detail_screen.dart';
 import 'features/recipes/presentation/recipe_list_screen.dart';
+import 'features/recipes/presentation/user_recipe_editor_screen.dart';
 import 'features/settings/presentation/settings_screen.dart';
 
 final _rootKey = GlobalKey<NavigatorState>();
@@ -68,11 +69,25 @@ GoRouter createRouter() {
         },
       ),
       GoRoute(
+        path: '/recipe-edit',
+        parentNavigatorKey: _rootKey,
+        builder: (context, state) => const UserRecipeEditorScreen(),
+      ),
+      GoRoute(
+        path: '/recipe-edit/:id',
+        parentNavigatorKey: _rootKey,
+        builder: (context, state) {
+          final id = int.parse(state.pathParameters['id']!);
+          return UserRecipeEditorScreen(recipeId: id);
+        },
+      ),
+      GoRoute(
         path: '/cook/:id',
         parentNavigatorKey: _rootKey,
         builder: (context, state) {
           final id = int.parse(state.pathParameters['id']!);
-          final servings = int.tryParse(state.uri.queryParameters['servings'] ?? '');
+          final servings =
+              int.tryParse(state.uri.queryParameters['servings'] ?? '');
           return CookingModeScreen(recipeId: id, servings: servings);
         },
       ),

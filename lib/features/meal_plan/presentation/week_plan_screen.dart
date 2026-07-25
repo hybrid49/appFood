@@ -1,4 +1,3 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -7,6 +6,8 @@ import 'package:share_plus/share_plus.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/providers/providers.dart';
 import '../../../shared/models/recipe.dart';
+import '../../../shared/utils/recipe_title.dart';
+import '../../../shared/widgets/recipe_image.dart';
 
 class WeekPlanScreen extends ConsumerWidget {
   const WeekPlanScreen({super.key});
@@ -274,19 +275,11 @@ class _MealSlotTile extends StatelessWidget {
             children: [
               ClipRRect(
                 borderRadius: BorderRadius.circular(8),
-                child: entry!.recipeImage != null
-                    ? CachedNetworkImage(
-                        imageUrl: entry!.recipeImage!,
-                        width: 56,
-                        height: 56,
-                        fit: BoxFit.cover,
-                      )
-                    : Container(
-                        width: 56,
-                        height: 56,
-                        color: theme.colorScheme.surfaceContainerHighest,
-                        child: const Icon(Icons.restaurant),
-                      ),
+                child: RecipeImage(
+                  source: entry!.recipeImage,
+                  width: 56,
+                  height: 56,
+                ),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -295,10 +288,10 @@ class _MealSlotTile extends StatelessWidget {
                   children: [
                     Text(slot.label, style: theme.textTheme.labelMedium),
                     Text(
-                      entry!.recipeTitle,
+                      RecipeTitle.display(entry!.recipeTitle),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleSmall,
+                      style: theme.textTheme.titleLarge?.copyWith(fontSize: 16),
                     ),
                     if (entry!.servings != null)
                       Text(

@@ -7,13 +7,15 @@ import '../../../shared/models/recipe.dart';
 import '../../../shared/widgets/recipe_card.dart';
 import '../../recipes/data/recipe_repository.dart';
 
-enum LibrarySource { all, favorites, cooked, viewed }
+enum LibrarySource { all, mine, favorites, cooked, viewed }
 
 extension LibrarySourceX on LibrarySource {
   String get label {
     switch (this) {
       case LibrarySource.all:
         return 'Tout';
+      case LibrarySource.mine:
+        return 'Mes recettes';
       case LibrarySource.favorites:
         return 'Favoris';
       case LibrarySource.cooked:
@@ -27,7 +29,8 @@ extension LibrarySourceX on LibrarySource {
 }
 
 final libraryQueryProvider = StateProvider<String>((ref) => '');
-final librarySourceProvider = StateProvider<LibrarySource>((ref) => LibrarySource.favorites);
+final librarySourceProvider =
+    StateProvider<LibrarySource>((ref) => LibrarySource.mine);
 final libraryDietVeganOnlyProvider = StateProvider<bool>((ref) => false);
 
 final libraryRecipesProvider =
@@ -79,25 +82,21 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           ),
         ],
       ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => context.push('/recipe-edit'),
+        icon: const Icon(Icons.add),
+        label: const Text('Ma recette'),
+      ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            child: Text(
-              'Vos recettes enregistrées — sans internet ni quota API.',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Theme.of(context).colorScheme.outline,
-                  ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
             child: TextField(
               controller: _controller,
               textInputAction: TextInputAction.search,
               decoration: InputDecoration(
-                hintText: 'Rechercher un plat aimé ou cuisiné…',
+                hintText: 'Rechercher dans vos plats…',
                 prefixIcon: const Icon(Icons.search),
                 suffixIcon: _controller.text.isNotEmpty
                     ? IconButton(
@@ -178,15 +177,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     ref.invalidate(libraryRecipesProvider);
                     ref.invalidate(favoritesProvider);
                   },
-                  child: GridView.builder(
-                    padding: const EdgeInsets.all(12),
-                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 2,
-                      childAspectRatio: 0.72,
-                      crossAxisSpacing: 10,
-                      mainAxisSpacing: 10,
-                    ),
+                  child: ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
                     itemCount: recipes.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 10),
                     itemBuilder: (context, index) {
                       final recipe = recipes[index];
                       final showHeart = source == LibrarySource.favorites ||
@@ -196,9 +190,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                         onTap: () => context.push('/recipe/${recipe.id}'),
                         trailing: showHeart
                             ? IconButton(
-                                style: IconButton.styleFrom(
-                                  backgroundColor: Colors.white70,
-                                ),
                                 onPressed: () async {
                                   await ref
                                       .read(recipeRepositoryProvider)
@@ -211,7 +202,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                                       ? Icons.favorite
                                       : Icons.favorite_border,
                                   color: source == LibrarySource.favorites
-                                      ? Colors.red
+                                      ? Theme.of(context).colorScheme.error
                                       : null,
                                 ),
                               )
@@ -230,6 +221,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
   String _emptyMessage(LibrarySource source) {
     switch (source) {
+      case LibrarySource.mine:
+        return 'Aucune recette personnelle.\nAppuyez sur « Ma recette » pour en créer une avec photos d’étapes.';
       case LibrarySource.favorites:
         return 'Aucun favori pour l\'instant.\nOuvrez une recette (onglet Découvrir) et appuyez sur le cœur.';
       case LibrarySource.cooked:
@@ -237,7 +230,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       case LibrarySource.viewed:
         return 'Aucune recette vue.\nExplorez l\'onglet Découvrir : elles apparaîtront ici.';
       case LibrarySource.all:
-        return 'Bibliothèque vide.\nCherchez des plats dans Découvrir, puis aimez-les ou cuisinez-les.';
+        return 'Bibliothèque vide.\nCréez votre première recette ou explorez Découvrir.';
     }
   }
 }

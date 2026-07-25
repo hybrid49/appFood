@@ -258,7 +258,7 @@ class _FridgeScreenState extends ConsumerState<FridgeScreen> {
                 const SizedBox(height: 8),
                 OutlinedButton.icon(
                   onPressed: _searching ? null : _suggestLeftovers,
-                  icon: const Icon(Icons.auto_awesome),
+                  icon: const Icon(Icons.lightbulb_outline),
                   label: const Text('Idées avec mon frigo (2–3 recettes)'),
                 ),
               ],
@@ -292,37 +292,17 @@ class _FridgeScreenState extends ConsumerState<FridgeScreen> {
                     ),
                   );
                 }
-                return GridView.builder(
-                  padding: const EdgeInsets.all(12),
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 2,
-                    childAspectRatio: 0.68,
-                    crossAxisSpacing: 10,
-                    mainAxisSpacing: 10,
-                  ),
+                return ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
                   itemCount: recipes.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 10),
                   itemBuilder: (context, index) {
                     final recipe = recipes[index];
-                    return Column(
-                      children: [
-                        Expanded(
-                          child: RecipeCard(
-                            recipe: recipe,
-                            onTap: () => context.push('/recipe/${recipe.id}'),
-                          ),
-                        ),
-                        if (recipe.missedIngredients.isNotEmpty)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 4),
-                            child: Text(
-                              'Manque : ${recipe.missedIngredients.take(3).join(', ')}',
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.bodySmall,
-                              textAlign: TextAlign.center,
-                            ),
-                          ),
-                      ],
+                    final missing = recipe.missedIngredients.take(3).join(', ');
+                    return RecipeCard(
+                      recipe: recipe,
+                      subtitle: missing.isEmpty ? null : 'Manque : $missing',
+                      onTap: () => context.push('/recipe/${recipe.id}'),
                     );
                   },
                 );

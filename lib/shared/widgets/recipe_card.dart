@@ -1,139 +1,199 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../models/recipe.dart';
+import '../utils/recipe_title.dart';
+import 'recipe_image.dart';
 
+/// Carte horizontale : photo à gauche, titre toujours sur fond uni (lisible).
 class RecipeCard extends StatelessWidget {
   const RecipeCard({
     super.key,
     required this.recipe,
     required this.onTap,
     this.trailing,
+    this.subtitle,
   });
 
   final RecipeSummary recipe;
   final VoidCallback onTap;
   final Widget? trailing;
+  final String? subtitle;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Card(
+    final title = RecipeTitle.display(recipe.title);
+
+    return Material(
+      color: theme.colorScheme.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: theme.colorScheme.outlineVariant),
+      ),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(
-              flex: 3,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  if (recipe.image != null)
-                    CachedNetworkImage(
-                      imageUrl: recipe.image!,
-                      fit: BoxFit.cover,
-                      placeholder: (_, __) => Container(color: theme.colorScheme.surfaceContainerHighest),
-                      errorWidget: (_, __, ___) => _placeholder(theme),
-                    )
-                  else
-                    _placeholder(theme),
-                  Positioned(
-                    top: 8,
-                    left: 8,
-                    child: Wrap(
-                      spacing: 4,
-                      children: [
-                        if (recipe.vegan)
-                          const _DietBadge(label: 'Végan', color: Colors.green)
-                        else if (recipe.vegetarian)
-                          const _DietBadge(label: 'Végé', color: Colors.teal),
-                      ],
-                    ),
-                  ),
-                  if (trailing != null)
-                    Positioned(top: 4, right: 4, child: trailing!),
-                ],
-              ),
-            ),
-            Expanded(
-              flex: 2,
-              child: Padding(
-                padding: const EdgeInsets.all(10),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+        child: IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                width: 108,
+                child: Stack(
+                  fit: StackFit.expand,
                   children: [
-                    Text(
-                      recipe.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+                    RecipeImage(
+                      source: recipe.image,
+                      placeholder: _Placeholder(title: title),
                     ),
-                    const Spacer(),
-                    Row(
-                      children: [
-                        if (recipe.readyInMinutes != null) ...[
-                          Icon(Icons.schedule, size: 14, color: theme.colorScheme.outline),
-                          const SizedBox(width: 4),
-                          Text(
-                            '${recipe.readyInMinutes} min',
-                            style: theme.textTheme.bodySmall,
-                          ),
-                        ],
-                        if (recipe.missedIngredientCount != null) ...[
-                          const Spacer(),
-                          Icon(
-                            Icons.kitchen_outlined,
-                            size: 14,
-                            color: recipe.missedIngredientCount == 0
-                                ? theme.colorScheme.primary
-                                : theme.colorScheme.tertiary,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            recipe.missedIngredientCount == 0
-                                ? 'Complet'
-                                : '-${recipe.missedIngredientCount}',
-                            style: theme.textTheme.bodySmall,
-                          ),
-                        ],
-                      ],
-                    ),
+                    if (recipe.vegan || recipe.vegetarian)
+                      Positioned(
+                        left: 6,
+                        bottom: 6,
+                        child: _DietMark(
+                          label: recipe.vegan ? 'Végan' : 'Végé',
+                        ),
+                      ),
                   ],
                 ),
               ),
-            ),
-          ],
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 12, 8, 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          fontSize: 17,
+                          height: 1.22,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 10,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          if (recipe.readyInMinutes != null)
+                            _Meta(
+                              icon: Icons.schedule,
+                              label: '${recipe.readyInMinutes} min',
+                            ),
+                          if (recipe.missedIngredientCount != null)
+                            _Meta(
+                              icon: recipe.missedIngredientCount == 0
+                                  ? Icons.check_circle_outline
+                                  : Icons.kitchen_outlined,
+                              label: recipe.missedIngredientCount == 0
+                                  ? 'Complet'
+                                  : 'Manque ${recipe.missedIngredientCount}',
+                              emphasize: recipe.missedIngredientCount == 0,
+                            ),
+                        ],
+                      ),
+                      if (subtitle != null && subtitle!.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          subtitle!,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              if (trailing != null)
+                Align(alignment: Alignment.topCenter, child: trailing!)
+              else
+                const SizedBox(width: 4),
+            ],
+          ),
         ),
       ),
     );
   }
+}
 
-  Widget _placeholder(ThemeData theme) {
-    return ColoredBox(
-      color: theme.colorScheme.surfaceContainerHighest,
-      child: Icon(Icons.restaurant, size: 48, color: theme.colorScheme.outline),
+class _Meta extends StatelessWidget {
+  const _Meta({
+    required this.icon,
+    required this.label,
+    this.emphasize = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool emphasize;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = emphasize
+        ? theme.colorScheme.primary
+        : theme.colorScheme.onSurfaceVariant;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 14, color: color),
+        const SizedBox(width: 4),
+        Text(
+          label,
+          style: theme.textTheme.labelMedium?.copyWith(color: color),
+        ),
+      ],
     );
   }
 }
 
-class _DietBadge extends StatelessWidget {
-  const _DietBadge({required this.label, required this.color});
+class _DietMark extends StatelessWidget {
+  const _DietMark({required this.label});
 
   final String label;
-  final Color color;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.9),
-        borderRadius: BorderRadius.circular(12),
+        color: const Color(0xF2FAFAF7),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: const Color(0xFFD9D6CE)),
       ),
       child: Text(
         label,
-        style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600),
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              color: const Color(0xFF1A1D18),
+              fontWeight: FontWeight.w700,
+            ),
+      ),
+    );
+  }
+}
+
+class _Placeholder extends StatelessWidget {
+  const _Placeholder({required this.title});
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final letter = title.isNotEmpty ? title[0].toUpperCase() : '?';
+    return ColoredBox(
+      color: theme.colorScheme.primaryContainer,
+      child: Center(
+        child: Text(
+          letter,
+          style: theme.textTheme.headlineMedium?.copyWith(
+            color: theme.colorScheme.primary,
+          ),
+        ),
       ),
     );
   }

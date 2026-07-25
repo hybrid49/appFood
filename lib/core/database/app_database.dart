@@ -4,6 +4,7 @@ import 'package:path/path.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
 
+import '../data/recipe_image_store.dart';
 import '../../shared/models/recipe.dart';
 
 class CookedRecipe {
@@ -52,15 +53,17 @@ class AppDatabase {
     final path = join(dir.path, 'app_food.db');
     return openDatabase(
       path,
-      version: 3,
+      version: 4,
       onCreate: (db, version) async {
         await _createV1(db);
         await _upgradeToV2(db);
         await _upgradeToV3(db);
+        await _upgradeToV4(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) await _upgradeToV2(db);
         if (oldVersion < 3) await _upgradeToV3(db);
+        if (oldVersion < 4) await _upgradeToV4(db);
       },
     );
   }
@@ -135,6 +138,22 @@ class AppDatabase {
       CREATE TABLE IF NOT EXISTS shopping_checked (
         name TEXT PRIMARY KEY,
         checked_at INTEGER NOT NULL
+      )
+    ''');
+  }
+
+  Future<void> _upgradeToV4(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS user_recipes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT NOT NULL,
+        image TEXT,
+        ready_in_minutes INTEGER,
+        servings INTEGER,
+        vegetarian INTEGER NOT NULL DEFAULT 1,
+        vegan INTEGER NOT NULL DEFAULT 0,
+        detail_json TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
       )
     ''');
   }
@@ -231,9 +250,9 @@ class AppDatabase {
     }
   }
 
-  /// Bibliothèque locale : favoris + cache + historique + menu (sans API).
+  /// Bibliothèque locale : favoris + cache + historique + menu + recettes perso.
   /// [diet] : null = tous, 'vegan', 'vegetarian'
-  /// [source] : all | favorites | cooked | viewed
+  /// [source] : all | favorites | cooked | viewed | mine
   Future<List<RecipeSummary>> searchLocalLibrary({
     String? query,
     String? diet,
@@ -244,6 +263,7 @@ class AppDatabase {
     final favoriteIds = <int>{};
     final cookedIds = <int>{};
     final viewedIds = <int>{};
+    final mineIds = <int>{};
 
     void put(RecipeSummary r) {
       final existing = byId[r.id];
@@ -293,6 +313,12 @@ class AppDatabase {
       );
     }
 
+    final mine = await listUserRecipes();
+    for (final r in mine) {
+      mineIds.add(r.id);
+      put(r);
+    }
+
     var results = byId.values.toList();
 
     switch (source) {
@@ -302,6 +328,8 @@ class AppDatabase {
         results = results.where((r) => cookedIds.contains(r.id)).toList();
       case 'viewed':
         results = results.where((r) => viewedIds.contains(r.id)).toList();
+      case 'mine':
+        results = results.where((r) => mineIds.contains(r.id)).toList();
       default:
         break;
     }
@@ -323,8 +351,11 @@ class AppDatabase {
           .toList();
     }
 
-    // Favoris d'abord, puis alpha
+    // Mes recettes / favoris d'abord, puis alpha
     results.sort((a, b) {
+      final aMine = mineIds.contains(a.id) ? 0 : 1;
+      final bMine = mineIds.contains(b.id) ? 0 : 1;
+      if (source == 'all' && aMine != bMine) return aMine.compareTo(bMine);
       final aFav = favoriteIds.contains(a.id) ? 0 : 1;
       final bFav = favoriteIds.contains(b.id) ? 0 : 1;
       if (aFav != bFav) return aFav.compareTo(bFav);
@@ -642,6 +673,136 @@ class AppDatabase {
       );
     }
     await batch.commit(noResult: true);
+  }
+
+  // --- Recettes personnelles ---
+
+  Future<List<RecipeSummary>> listUserRecipes() async {
+    final db = await database;
+    final rows = await db.query('user_recipes', orderBy: 'updated_at DESC');
+    return rows.map((row) {
+      final dbId = row['id'] as int;
+      return RecipeSummary(
+        id: UserRecipeIds.toAppId(dbId),
+        title: row['title'] as String,
+        image: row['image'] as String?,
+        readyInMinutes: row['ready_in_minutes'] as int?,
+        servings: row['servings'] as int?,
+        vegetarian: (row['vegetarian'] as int) == 1,
+        vegan: (row['vegan'] as int) == 1,
+      );
+    }).toList();
+  }
+
+  Future<RecipeDetail?> getUserRecipe(int appId) async {
+    final dbId = UserRecipeIds.toDbId(appId);
+    if (dbId == null) return null;
+    final db = await database;
+    final rows = await db.query(
+      'user_recipes',
+      where: 'id = ?',
+      whereArgs: [dbId],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    final json = jsonDecode(rows.first['detail_json'] as String) as Map<String, dynamic>;
+    return RecipeDetail.fromJson({
+      ...json,
+      'id': appId,
+    });
+  }
+
+  /// Crée ou met à jour. [detail.id] < 0 existant = update ; sinon insert.
+  Future<RecipeDetail> saveUserRecipe(RecipeDetail detail) async {
+    final db = await database;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final existingDbId = UserRecipeIds.toDbId(detail.id);
+
+    final payload = {
+      'title': detail.title,
+      'image': detail.image,
+      'ready_in_minutes': detail.readyInMinutes,
+      'servings': detail.servings,
+      'vegetarian': detail.vegetarian ? 1 : 0,
+      'vegan': detail.vegan ? 1 : 0,
+      'updated_at': now,
+    };
+
+    late int dbId;
+    late int appId;
+
+    if (existingDbId != null) {
+      dbId = existingDbId;
+      appId = detail.id;
+      final withId = RecipeDetail(
+        id: appId,
+        title: detail.title,
+        image: detail.image,
+        readyInMinutes: detail.readyInMinutes,
+        servings: detail.servings,
+        vegetarian: detail.vegetarian,
+        vegan: detail.vegan,
+        ingredients: detail.ingredients,
+        steps: detail.steps,
+        diets: [
+          if (detail.vegan) 'vegan',
+          if (detail.vegetarian) 'vegetarian',
+        ],
+      );
+      await db.update(
+        'user_recipes',
+        {...payload, 'detail_json': jsonEncode(withId.toJson())},
+        where: 'id = ?',
+        whereArgs: [dbId],
+      );
+      await cacheRecipeDetail(withId);
+      return withId;
+    }
+
+    dbId = await db.insert('user_recipes', {
+      ...payload,
+      'detail_json': '{}',
+    });
+    appId = UserRecipeIds.toAppId(dbId);
+    final withId = RecipeDetail(
+      id: appId,
+      title: detail.title,
+      image: detail.image,
+      readyInMinutes: detail.readyInMinutes,
+      servings: detail.servings,
+      vegetarian: detail.vegetarian,
+      vegan: detail.vegan,
+      ingredients: detail.ingredients,
+      steps: detail.steps,
+      diets: [
+        if (detail.vegan) 'vegan',
+        if (detail.vegetarian) 'vegetarian',
+      ],
+    );
+    await db.update(
+      'user_recipes',
+      {'detail_json': jsonEncode(withId.toJson())},
+      where: 'id = ?',
+      whereArgs: [dbId],
+    );
+    await cacheRecipeDetail(withId);
+    return withId;
+  }
+
+  Future<void> deleteUserRecipe(int appId) async {
+    final dbId = UserRecipeIds.toDbId(appId);
+    if (dbId == null) return;
+    final existing = await getUserRecipe(appId);
+    if (existing != null) {
+      await RecipeImageStore.instance.deleteIfLocal(existing.image);
+      for (final step in existing.steps) {
+        await RecipeImageStore.instance.deleteIfLocal(step.imagePath);
+      }
+    }
+    final db = await database;
+    await db.delete('user_recipes', where: 'id = ?', whereArgs: [dbId]);
+    await db.delete('recipes_cache', where: 'id = ?', whereArgs: [appId]);
+    await db.delete('favorites', where: 'recipe_id = ?', whereArgs: [appId]);
   }
 
   String _dateKey(DateTime d) =>

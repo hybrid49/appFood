@@ -1,4 +1,5 @@
 import '../../../core/data/french_recipe_store.dart';
+import '../../../core/data/recipe_image_store.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/i18n/ingredient_translator.dart';
 import '../../../core/i18n/search_query_normalizer.dart';
@@ -139,6 +140,16 @@ class RecipeRepository {
   }
 
   Future<RecipeDetail> getRecipeDetail(int id) async {
+    // Recettes personnelles
+    if (UserRecipeIds.isUser(id)) {
+      final user = await _db.getUserRecipe(id);
+      if (user != null) {
+        await _db.cacheRecipeDetail(user);
+        return user;
+      }
+      throw ApiException('Recette introuvable.');
+    }
+
     // IDs négatifs = recettes françaises embarquées.
     if (id < 0) {
       final fr = await FrenchRecipeStore.instance.byId(id);
@@ -166,6 +177,11 @@ class RecipeRepository {
       rethrow;
     }
   }
+
+  Future<RecipeDetail> saveUserRecipe(RecipeDetail detail) =>
+      _db.saveUserRecipe(detail);
+
+  Future<void> deleteUserRecipe(int id) => _db.deleteUserRecipe(id);
 
   Future<List<RecipeSummary>> findByFridgeIngredients({
     required List<String> ingredients,

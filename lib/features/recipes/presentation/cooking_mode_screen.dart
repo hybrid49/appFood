@@ -6,6 +6,8 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/providers/providers.dart';
 import '../../../shared/models/recipe.dart';
+import '../../../shared/utils/recipe_title.dart';
+import '../../../shared/widgets/recipe_image.dart';
 
 class CookingModeScreen extends ConsumerStatefulWidget {
   const CookingModeScreen({
@@ -44,8 +46,9 @@ class _CookingModeScreenState extends ConsumerState<CookingModeScreen> {
 
   Future<void> _load() async {
     try {
-      final detail =
-          await ref.read(recipeRepositoryProvider).getRecipeDetail(widget.recipeId);
+      final detail = await ref
+          .read(recipeRepositoryProvider)
+          .getRecipeDetail(widget.recipeId);
       if (!mounted) return;
       setState(() {
         _detail = detail;
@@ -93,6 +96,7 @@ class _CookingModeScreenState extends ConsumerState<CookingModeScreen> {
 
     final step = steps[_stepIndex.clamp(0, steps.length - 1)];
     final progress = (_stepIndex + 1) / steps.length;
+    final hasPhoto = step.imagePath != null && step.imagePath!.isNotEmpty;
 
     return Scaffold(
       backgroundColor: theme.colorScheme.surface,
@@ -109,10 +113,10 @@ class _CookingModeScreenState extends ConsumerState<CookingModeScreen> {
                   ),
                   Expanded(
                     child: Text(
-                      detail.title,
+                      RecipeTitle.display(detail.title),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleMedium,
+                      style: theme.textTheme.titleLarge?.copyWith(fontSize: 18),
                     ),
                   ),
                   Text(
@@ -125,8 +129,8 @@ class _CookingModeScreenState extends ConsumerState<CookingModeScreen> {
             ),
             LinearProgressIndicator(value: progress),
             Expanded(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -134,19 +138,24 @@ class _CookingModeScreenState extends ConsumerState<CookingModeScreen> {
                       'Étape ${step.number}',
                       style: theme.textTheme.headlineSmall?.copyWith(
                         color: theme.colorScheme.primary,
-                        fontWeight: FontWeight.bold,
                       ),
                     ),
-                    const SizedBox(height: 24),
-                    Expanded(
-                      child: SingleChildScrollView(
-                        child: Text(
-                          step.step,
-                          style: theme.textTheme.headlineSmall?.copyWith(
-                            height: 1.4,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
+                    if (hasPhoto) ...[
+                      const SizedBox(height: 14),
+                      RecipeImage(
+                        source: step.imagePath,
+                        height: 240,
+                        width: double.infinity,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ],
+                    const SizedBox(height: 20),
+                    Text(
+                      step.step,
+                      style: theme.textTheme.headlineSmall?.copyWith(
+                        height: 1.4,
+                        fontWeight: FontWeight.w500,
+                        fontSize: hasPhoto ? 22 : 24,
                       ),
                     ),
                   ],
@@ -179,7 +188,9 @@ class _CookingModeScreenState extends ConsumerState<CookingModeScreen> {
                           if (context.mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
                               const SnackBar(
-                                content: Text('Ajouté à l\'historique « déjà cuisiné »'),
+                                content: Text(
+                                  'Ajouté à l\'historique « déjà cuisiné »',
+                                ),
                               ),
                             );
                             Navigator.of(context).pop();

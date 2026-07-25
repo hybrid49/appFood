@@ -1,14 +1,16 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/data/recipe_image_store.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/i18n/ingredient_substitutions.dart';
 import '../../../core/network/spoonacular_client.dart';
 import '../../../core/providers/providers.dart';
 import '../../../core/utils/serving_scaler.dart';
 import '../../../shared/models/recipe.dart';
+import '../../../shared/utils/recipe_title.dart';
+import '../../../shared/widgets/recipe_image.dart';
 import '../../library/presentation/library_screen.dart';
 
 final _recipeDetailProvider =
@@ -45,6 +47,7 @@ class _RecipeDetailScreenState extends ConsumerState<RecipeDetailScreen> {
   Widget build(BuildContext context) {
     final asyncDetail = ref.watch(_recipeDetailProvider(widget.recipeId));
     final asyncFav = ref.watch(_isFavoriteProvider(widget.recipeId));
+    final theme = Theme.of(context);
 
     return Scaffold(
       body: asyncDetail.when(
@@ -60,7 +63,9 @@ class _RecipeDetailScreenState extends ConsumerState<RecipeDetailScreen> {
                   Text(e.toString(), textAlign: TextAlign.center),
                   if (e is QuotaExceededException) ...[
                     const SizedBox(height: 8),
-                    const Text('Le détail n\'est pas en cache. Réessayez demain.'),
+                    const Text(
+                      'Le détail n\'est pas en cache. Réessayez demain.',
+                    ),
                   ],
                   const SizedBox(height: 16),
                   FilledButton(
@@ -75,30 +80,71 @@ class _RecipeDetailScreenState extends ConsumerState<RecipeDetailScreen> {
         ),
         data: (detail) {
           final profileServings = ref.watch(servingProfileProvider).servings;
-          final selected = _selectedServings ?? detail.servings ?? profileServings;
+          final selected =
+              _selectedServings ?? detail.servings ?? profileServings;
           final scale = ServingScaler.factor(
             baseServings: detail.servings,
             selectedServings: selected,
           );
           final isFav = asyncFav.valueOrNull ?? false;
+          final title = RecipeTitle.display(detail.title);
 
           return CustomScrollView(
             slivers: [
               SliverAppBar(
-                expandedHeight: 240,
+                expandedHeight: 260,
                 pinned: true,
+                stretch: true,
+                backgroundColor: theme.scaffoldBackgroundColor,
+                foregroundColor: theme.colorScheme.onSurface,
                 flexibleSpace: FlexibleSpaceBar(
-                  title: Text(
-                    detail.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 16),
+                  background: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      RecipeImage(
+                        source: detail.image,
+                        placeholder: ColoredBox(
+                          color: theme.colorScheme.primaryContainer,
+                          child: Center(
+                            child: Text(
+                              title.isNotEmpty ? title[0].toUpperCase() : '?',
+                              style: theme.textTheme.displaySmall?.copyWith(
+                                color: theme.colorScheme.primary,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      // Voile clair en haut : icônes foncées lisibles sur la photo.
+                      const DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.center,
+                            colors: [
+                              Color(0xD9FAFAF7),
+                              Color(0x00FAFAF7),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                  background: detail.image != null
-                      ? CachedNetworkImage(imageUrl: detail.image!, fit: BoxFit.cover)
-                      : Container(color: Theme.of(context).colorScheme.surfaceContainerHighest),
                 ),
                 actions: [
+                  if (UserRecipeIds.isUser(detail.id)) ...[
+                    IconButton(
+                      tooltip: 'Modifier',
+                      onPressed: () =>
+                          context.push('/recipe-edit/${detail.id}'),
+                      icon: const Icon(Icons.edit_outlined),
+                    ),
+                    IconButton(
+                      tooltip: 'Supprimer',
+                      onPressed: () => _confirmDelete(context, detail),
+                      icon: const Icon(Icons.delete_outline),
+                    ),
+                  ],
                   IconButton(
                     tooltip: isFav ? 'Retirer des favoris' : 'Ajouter aux favoris',
                     onPressed: () async {
@@ -113,7 +159,8 @@ class _RecipeDetailScreenState extends ConsumerState<RecipeDetailScreen> {
                   ),
                   IconButton(
                     tooltip: 'Ajouter au menu',
-                    onPressed: () => _showAddToMenuSheet(context, detail, selected),
+                    onPressed: () =>
+                        _showAddToMenuSheet(context, detail, selected),
                     icon: const Icon(Icons.calendar_month_outlined),
                   ),
                   IconButton(
@@ -125,9 +172,14 @@ class _RecipeDetailScreenState extends ConsumerState<RecipeDetailScreen> {
                   ),
                 ],
               ),
+              // Titre toujours sur fond uni — jamais posé sur la photo.
+              SliverPersistentHeader(
+                pinned: true,
+                delegate: _PinnedTitleHeader(title: title),
+              ),
               SliverToBoxAdapter(
                 child: Padding(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -136,106 +188,142 @@ class _RecipeDetailScreenState extends ConsumerState<RecipeDetailScreen> {
                         runSpacing: 8,
                         children: [
                           if (detail.vegan)
-                            const Chip(avatar: Icon(Icons.spa, size: 18), label: Text('Végan'))
+                            _InfoPill(
+                              icon: Icons.spa_outlined,
+                              label: 'Végan',
+                            )
                           else if (detail.vegetarian)
-                            const Chip(avatar: Icon(Icons.eco, size: 18), label: Text('Végétarien')),
+                            _InfoPill(
+                              icon: Icons.eco_outlined,
+                              label: 'Végétarien',
+                            ),
                           if (detail.readyInMinutes != null)
-                            Chip(
-                              avatar: const Icon(Icons.schedule, size: 18),
-                              label: Text('${detail.readyInMinutes} min'),
+                            _InfoPill(
+                              icon: Icons.schedule,
+                              label: '${detail.readyInMinutes} min',
                             ),
                         ],
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 20),
                       _ServingsSelector(
                         value: selected,
                         baseServings: detail.servings,
-                        onChanged: (v) => setState(() => _selectedServings = v),
+                        onChanged: (v) =>
+                            setState(() => _selectedServings = v),
                       ),
-                      const SizedBox(height: 20),
-                      Text('Ingrédients', style: Theme.of(context).textTheme.titleLarge),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 28),
+                      Text(
+                        'Ingrédients',
+                        style: theme.textTheme.headlineSmall,
+                      ),
+                      const SizedBox(height: 10),
                       ...detail.ingredients.map(
-                        (ing) => ListTile(
-                          dense: true,
-                          contentPadding: EdgeInsets.zero,
-                          leading: const Icon(Icons.check_circle_outline, size: 20),
-                          title: Text(
-                            ServingScaler.formatIngredient(ing, scale: scale),
-                          ),
-                          trailing: IngredientSubstitutions.alternativesFor(ing.name)
-                                  .isEmpty
-                              ? null
-                              : IconButton(
-                                  tooltip: 'Substitutions',
-                                  icon: const Icon(Icons.swap_horiz, size: 20),
-                                  onPressed: () => _showSubstitutions(context, ing.name),
+                        (ing) => Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.only(top: 6),
+                                child: Icon(
+                                  Icons.circle,
+                                  size: 6,
+                                  color: theme.colorScheme.primary,
                                 ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Text(
+                                  ServingScaler.formatIngredient(
+                                    ing,
+                                    scale: scale,
+                                  ),
+                                  style: theme.textTheme.bodyLarge,
+                                ),
+                              ),
+                              if (IngredientSubstitutions.alternativesFor(
+                                    ing.name,
+                                  ).isNotEmpty)
+                                IconButton(
+                                  tooltip: 'Substitutions',
+                                  visualDensity: VisualDensity.compact,
+                                  icon: const Icon(Icons.swap_horiz, size: 20),
+                                  onPressed: () =>
+                                      _showSubstitutions(context, ing.name),
+                                ),
+                            ],
+                          ),
                         ),
                       ),
-                      const SizedBox(height: 16),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: FilledButton.tonalIcon(
-                              onPressed: () => context.push(
-                                '/cook/${detail.id}?servings=$selected',
-                              ),
-                              icon: const Icon(Icons.soup_kitchen),
-                              label: const Text('Mode cuisine'),
-                            ),
+                      const SizedBox(height: 20),
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.icon(
+                          onPressed: () => context.push(
+                            '/cook/${detail.id}?servings=$selected',
                           ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              onPressed: () async {
-                                await AppDatabase.instance.markCooked(
-                                  RecipeSummary.fromDetail(detail),
-                                );
-                                if (context.mounted) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text('Marqué comme déjà cuisiné'),
-                                    ),
-                                  );
-                                }
-                              },
-                              icon: const Icon(Icons.check),
-                              label: const Text('Cuisiné'),
-                            ),
-                          ),
-                        ],
+                          icon: const Icon(Icons.soup_kitchen),
+                          label: const Text('Cuisiner'),
+                        ),
                       ),
-                      const SizedBox(height: 16),
-                      Text('Préparation', style: Theme.of(context).textTheme.titleLarge),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 28),
+                      Text(
+                        'Préparation',
+                        style: theme.textTheme.headlineSmall,
+                      ),
+                      const SizedBox(height: 14),
                       if (detail.steps.isEmpty)
-                        const Text('Aucune étape détaillée fournie par l\'API.')
+                        Text(
+                          'Pas d\'étapes détaillées pour cette recette.',
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        )
                       else
                         ...detail.steps.map(
                           (step) => Padding(
-                            padding: const EdgeInsets.only(bottom: 12),
+                            padding: const EdgeInsets.only(bottom: 18),
                             child: Row(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                CircleAvatar(
-                                  radius: 14,
-                                  child: Text('${step.number}', style: const TextStyle(fontSize: 12)),
+                                SizedBox(
+                                  width: 28,
+                                  child: Text(
+                                    '${step.number}',
+                                    style: theme.textTheme.titleLarge?.copyWith(
+                                      color: theme.colorScheme.primary,
+                                    ),
+                                  ),
                                 ),
-                                const SizedBox(width: 12),
-                                Expanded(child: Text(step.step)),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      if (step.imagePath != null) ...[
+                                        RecipeImage(
+                                          source: step.imagePath,
+                                          height: 140,
+                                          width: double.infinity,
+                                          borderRadius:
+                                              BorderRadius.circular(10),
+                                        ),
+                                        const SizedBox(height: 8),
+                                      ],
+                                      Text(
+                                        step.step,
+                                        style:
+                                            theme.textTheme.bodyLarge?.copyWith(
+                                          height: 1.45,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
                               ],
                             ),
                           ),
                         ),
-                      const SizedBox(height: 24),
-                      Text(
-                        'Powered by Spoonacular',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: Theme.of(context).colorScheme.outline,
-                            ),
-                      ),
-                      const SizedBox(height: 32),
                     ],
                   ),
                 ),
@@ -245,6 +333,32 @@ class _RecipeDetailScreenState extends ConsumerState<RecipeDetailScreen> {
         },
       ),
     );
+  }
+
+  Future<void> _confirmDelete(BuildContext context, RecipeDetail detail) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Supprimer cette recette ?'),
+        content: const Text(
+          'La recette et ses photos seront définitivement effacées.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Annuler'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Supprimer'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !context.mounted) return;
+    await ref.read(recipeRepositoryProvider).deleteUserRecipe(detail.id);
+    ref.invalidate(libraryRecipesProvider);
+    if (context.mounted) context.go('/library');
   }
 
   Future<void> _showAddToMenuSheet(
@@ -274,7 +388,10 @@ class _RecipeDetailScreenState extends ConsumerState<RecipeDetailScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text('Ajouter au menu', style: Theme.of(ctx).textTheme.titleLarge),
+                  Text(
+                    'Ajouter au menu',
+                    style: Theme.of(ctx).textTheme.titleLarge,
+                  ),
                   const SizedBox(height: 12),
                   Text('Jour', style: Theme.of(ctx).textTheme.titleSmall),
                   const SizedBox(height: 8),
@@ -289,11 +406,20 @@ class _RecipeDetailScreenState extends ConsumerState<RecipeDetailScreen> {
                         final selected = day.year == selectedDay.year &&
                             day.month == selectedDay.month &&
                             day.day == selectedDay.day;
-                        final labels = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
+                        final labels = [
+                          'Lun',
+                          'Mar',
+                          'Mer',
+                          'Jeu',
+                          'Ven',
+                          'Sam',
+                          'Dim',
+                        ];
                         return ChoiceChip(
                           label: Text('${labels[i]} ${day.day}'),
                           selected: selected,
-                          onSelected: (_) => setModalState(() => selectedDay = day),
+                          onSelected: (_) =>
+                              setModalState(() => selectedDay = day),
                         );
                       },
                     ),
@@ -301,11 +427,18 @@ class _RecipeDetailScreenState extends ConsumerState<RecipeDetailScreen> {
                   const SizedBox(height: 12),
                   SegmentedButton<MealSlot>(
                     segments: const [
-                      ButtonSegment(value: MealSlot.lunch, label: Text('Déjeuner')),
-                      ButtonSegment(value: MealSlot.dinner, label: Text('Dîner')),
+                      ButtonSegment(
+                        value: MealSlot.lunch,
+                        label: Text('Déjeuner'),
+                      ),
+                      ButtonSegment(
+                        value: MealSlot.dinner,
+                        label: Text('Dîner'),
+                      ),
                     ],
                     selected: {selectedSlot},
-                    onSelectionChanged: (s) => setModalState(() => selectedSlot = s.first),
+                    onSelectionChanged: (s) =>
+                        setModalState(() => selectedSlot = s.first),
                   ),
                   const SizedBox(height: 16),
                   _ServingsSelector(
@@ -384,6 +517,81 @@ class _RecipeDetailScreenState extends ConsumerState<RecipeDetailScreen> {
   }
 }
 
+class _PinnedTitleHeader extends SliverPersistentHeaderDelegate {
+  _PinnedTitleHeader({required this.title});
+
+  final String title;
+
+  @override
+  double get minExtent => 64;
+
+  @override
+  double get maxExtent => 88;
+
+  @override
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) {
+    final theme = Theme.of(context);
+    final t = (shrinkOffset / (maxExtent - minExtent)).clamp(0.0, 1.0);
+    final fontSize = 26 - (4 * t);
+
+    return Material(
+      color: theme.scaffoldBackgroundColor,
+      elevation: overlapsContent || shrinkOffset > 4 ? 0.5 : 0,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 10),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: Text(
+            title,
+            maxLines: t > 0.55 ? 1 : 2,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.headlineMedium?.copyWith(
+              fontSize: fontSize,
+              height: 1.15,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  bool shouldRebuild(covariant _PinnedTitleHeader oldDelegate) =>
+      oldDelegate.title != title;
+}
+
+class _InfoPill extends StatelessWidget {
+  const _InfoPill({required this.icon, required this.label});
+
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: theme.colorScheme.outlineVariant),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 16, color: theme.colorScheme.primary),
+          const SizedBox(width: 6),
+          Text(label, style: theme.textTheme.labelLarge),
+        ],
+      ),
+    );
+  }
+}
+
 class _ServingsSelector extends StatelessWidget {
   const _ServingsSelector({
     required this.value,
@@ -399,10 +607,11 @@ class _ServingsSelector extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.6),
+        color: theme.colorScheme.surface,
         borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: theme.colorScheme.outlineVariant),
       ),
       child: Row(
         children: [
@@ -415,10 +624,8 @@ class _ServingsSelector extends StatelessWidget {
                 Text('Portions', style: theme.textTheme.titleSmall),
                 if (baseServings != null && baseServings != value)
                   Text(
-                    'Recette de base : $baseServings',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.outline,
-                    ),
+                    'Base : $baseServings',
+                    style: theme.textTheme.bodySmall,
                   ),
               ],
             ),
@@ -429,10 +636,10 @@ class _ServingsSelector extends StatelessWidget {
             tooltip: 'Moins',
           ),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 10),
             child: Text(
               '$value',
-              style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
+              style: theme.textTheme.titleLarge,
             ),
           ),
           IconButton.filledTonal(

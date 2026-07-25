@@ -110,19 +110,31 @@ class RecipeIngredient {
 }
 
 class RecipeStep {
-  const RecipeStep({required this.number, required this.step});
+  const RecipeStep({
+    required this.number,
+    required this.step,
+    this.imagePath,
+  });
 
   final int number;
   final String step;
+
+  /// Chemin local (recette perso) ou URL éventuelle.
+  final String? imagePath;
 
   factory RecipeStep.fromJson(Map<String, dynamic> json) {
     return RecipeStep(
       number: json['number'] as int? ?? 0,
       step: json['step'] as String? ?? '',
+      imagePath: json['imagePath'] as String? ?? json['image'] as String?,
     );
   }
 
-  Map<String, dynamic> toJson() => {'number': number, 'step': step};
+  Map<String, dynamic> toJson() => {
+        'number': number,
+        'step': step,
+        if (imagePath != null) 'imagePath': imagePath,
+      };
 }
 
 class RecipeDetail {
