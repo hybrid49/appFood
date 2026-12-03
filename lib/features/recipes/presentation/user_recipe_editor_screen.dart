@@ -23,6 +23,7 @@ class UserRecipeEditorScreen extends ConsumerStatefulWidget {
 class _UserRecipeEditorScreenState
     extends ConsumerState<UserRecipeEditorScreen> {
   final _titleCtrl = TextEditingController();
+  final _descriptionCtrl = TextEditingController();
   final _timeCtrl = TextEditingController(text: '30');
   final _servingsCtrl = TextEditingController(text: '2');
   final _ingredientCtrls = <TextEditingController>[TextEditingController()];
@@ -30,6 +31,11 @@ class _UserRecipeEditorScreenState
   final _stepImages = <String?>[null];
 
   String? _coverPath;
+  String? _sourceUrl;
+  RecipeSourceType _sourceType = RecipeSourceType.manual;
+  String? _sourceExternalId;
+  String? _sourceAuthor;
+  String? _videoPath;
   bool _vegetarian = true;
   bool _vegan = false;
   bool _loading = false;
@@ -55,6 +61,12 @@ class _UserRecipeEditorScreenState
         _timeCtrl.text = '${detail.readyInMinutes ?? 30}';
         _servingsCtrl.text = '${detail.servings ?? 2}';
         _coverPath = detail.image;
+        _descriptionCtrl.text = detail.summary ?? '';
+        _sourceUrl = detail.sourceUrl;
+        _sourceType = detail.sourceType;
+        _sourceExternalId = detail.sourceExternalId;
+        _sourceAuthor = detail.sourceAuthor;
+        _videoPath = detail.videoPath;
         _vegetarian = detail.vegetarian || detail.vegan;
         _vegan = detail.vegan;
 
@@ -98,6 +110,7 @@ class _UserRecipeEditorScreenState
   @override
   void dispose() {
     _titleCtrl.dispose();
+    _descriptionCtrl.dispose();
     _timeCtrl.dispose();
     _servingsCtrl.dispose();
     for (final c in _ingredientCtrls) {
@@ -187,6 +200,14 @@ class _UserRecipeEditorScreenState
         image: _coverPath,
         readyInMinutes: int.tryParse(_timeCtrl.text.trim()),
         servings: int.tryParse(_servingsCtrl.text.trim()) ?? 2,
+        summary: _descriptionCtrl.text.trim().isEmpty
+            ? null
+            : _descriptionCtrl.text.trim(),
+        sourceUrl: _sourceUrl,
+        sourceType: _sourceType,
+        sourceExternalId: _sourceExternalId,
+        sourceAuthor: _sourceAuthor,
+        videoPath: _videoPath,
         vegetarian: _vegetarian || _vegan,
         vegan: _vegan,
         ingredients: ingredients,
@@ -291,6 +312,17 @@ class _UserRecipeEditorScreenState
             decoration: const InputDecoration(
               labelText: 'Titre',
               hintText: 'Ex. Gratin de courgettes de mamie',
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _descriptionCtrl,
+            maxLines: 5,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: const InputDecoration(
+              labelText: 'Description',
+              hintText: 'Notes, caption Instagram, contexte…',
+              alignLabelWithHint: true,
             ),
           ),
           const SizedBox(height: 12),

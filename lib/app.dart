@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 import 'core/theme/app_theme.dart';
 import 'features/fridge/presentation/fridge_screen.dart';
 import 'features/history/presentation/history_screen.dart';
+import 'features/import/presentation/import_recipe_page.dart';
+import 'features/import/presentation/incoming_share_listener.dart';
 import 'features/library/presentation/library_screen.dart';
 import 'features/meal_plan/presentation/batch_cooking_screen.dart';
 import 'features/meal_plan/presentation/shopping_list_screen.dart';
@@ -80,6 +82,11 @@ GoRouter createRouter() {
           final id = int.parse(state.pathParameters['id']!);
           return UserRecipeEditorScreen(recipeId: id);
         },
+      ),
+      GoRoute(
+        path: '/import-recipe',
+        parentNavigatorKey: _rootKey,
+        builder: (context, state) => const ImportRecipePage(),
       ),
       GoRoute(
         path: '/cook/:id',
@@ -166,11 +173,14 @@ class AppFoodApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp.router(
-      title: 'AppFood',
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.light(),
-      routerConfig: router,
+    return IncomingShareListener(
+      router: router,
+      child: MaterialApp.router(
+        title: 'AppFood',
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.light(),
+        routerConfig: router,
+      ),
     );
   }
 }

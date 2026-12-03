@@ -10,7 +10,9 @@ import '../../../core/providers/providers.dart';
 import '../../../core/utils/serving_scaler.dart';
 import '../../../shared/models/recipe.dart';
 import '../../../shared/utils/recipe_title.dart';
+import '../../../shared/widgets/local_video_player.dart';
 import '../../../shared/widgets/recipe_image.dart';
+import '../../import/data/instagram_embed_parser.dart';
 import '../../library/presentation/library_screen.dart';
 
 final _recipeDetailProvider =
@@ -205,6 +207,33 @@ class _RecipeDetailScreenState extends ConsumerState<RecipeDetailScreen> {
                         ],
                       ),
                       const SizedBox(height: 20),
+                      if (detail.sourceType == RecipeSourceType.instagram) ...[
+                        _InstagramSourceCard(detail: detail),
+                        const SizedBox(height: 20),
+                      ],
+                      if (detail.summary != null &&
+                          detail.summary!.trim().isNotEmpty) ...[
+                        Text(
+                          'Description',
+                          style: theme.textTheme.headlineSmall,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          htmlToPlainText(detail.summary!),
+                          style: theme.textTheme.bodyLarge?.copyWith(height: 1.45),
+                        ),
+                        const SizedBox(height: 20),
+                      ],
+                      if (detail.videoPath != null &&
+                          detail.videoPath!.isNotEmpty) ...[
+                        Text(
+                          'Vidéo',
+                          style: theme.textTheme.headlineSmall,
+                        ),
+                        const SizedBox(height: 8),
+                        LocalVideoPlayer(path: detail.videoPath!),
+                        const SizedBox(height: 20),
+                      ],
                       _ServingsSelector(
                         value: selected,
                         baseServings: detail.servings,
@@ -341,7 +370,7 @@ class _RecipeDetailScreenState extends ConsumerState<RecipeDetailScreen> {
       builder: (ctx) => AlertDialog(
         title: const Text('Supprimer cette recette ?'),
         content: const Text(
-          'La recette et ses photos seront définitivement effacées.',
+          'La recette, ses photos et sa vidéo seront définitivement effacées.',
         ),
         actions: [
           TextButton(
@@ -513,6 +542,47 @@ class _RecipeDetailScreenState extends ConsumerState<RecipeDetailScreen> {
           ),
         );
       },
+    );
+  }
+}
+
+class _InstagramSourceCard extends StatelessWidget {
+  const _InstagramSourceCard({required this.detail});
+
+  final RecipeDetail detail;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Source', style: theme.textTheme.titleSmall),
+            const SizedBox(height: 4),
+            Text('Instagram', style: theme.textTheme.titleMedium),
+            if (detail.sourceUrl != null) ...[
+              const SizedBox(height: 6),
+              SelectableText(
+                detail.sourceUrl!,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+            if (detail.sourceAuthor != null &&
+                detail.sourceAuthor!.trim().isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(
+                '@${detail.sourceAuthor}',
+                style: theme.textTheme.bodySmall,
+              ),
+            ],
+          ],
+        ),
+      ),
     );
   }
 }

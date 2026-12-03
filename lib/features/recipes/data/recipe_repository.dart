@@ -183,6 +183,16 @@ class RecipeRepository {
 
   Future<void> deleteUserRecipe(int id) => _db.deleteUserRecipe(id);
 
+  Future<RecipeSummary?> findUserRecipeBySource({
+    required RecipeSourceType sourceType,
+    required String sourceUrl,
+  }) {
+    return _db.findUserRecipeBySource(
+      sourceType: sourceType,
+      sourceUrl: sourceUrl,
+    );
+  }
+
   Future<List<RecipeSummary>> findByFridgeIngredients({
     required List<String> ingredients,
     int maxMissing = 3,

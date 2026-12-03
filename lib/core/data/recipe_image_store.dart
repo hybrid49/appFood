@@ -17,12 +17,32 @@ class RecipeImageStore {
     return dir;
   }
 
+  Future<Directory> _videoDir() async {
+    final root = await getApplicationDocumentsDirectory();
+    final dir = Directory(p.join(root.path, 'user_recipe_videos'));
+    if (!await dir.exists()) {
+      await dir.create(recursive: true);
+    }
+    return dir;
+  }
+
   /// Copie [sourcePath] et retourne le chemin persistant.
   Future<String> persist(String sourcePath, {String? prefix}) async {
     final dir = await _dir();
     final ext = p.extension(sourcePath).isEmpty ? '.jpg' : p.extension(sourcePath);
     final name =
         '${prefix ?? 'img'}_${DateTime.now().millisecondsSinceEpoch}$ext';
+    final dest = p.join(dir.path, name);
+    await File(sourcePath).copy(dest);
+    return dest;
+  }
+
+  /// Copie une vidéo partagée dans le stockage privé de l'app.
+  Future<String> persistVideo(String sourcePath, {String? prefix}) async {
+    final dir = await _videoDir();
+    final ext = p.extension(sourcePath).isEmpty ? '.mp4' : p.extension(sourcePath);
+    final name =
+        '${prefix ?? 'vid'}_${DateTime.now().millisecondsSinceEpoch}$ext';
     final dest = p.join(dir.path, name);
     await File(sourcePath).copy(dest);
     return dest;

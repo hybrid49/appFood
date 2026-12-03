@@ -137,6 +137,21 @@ class RecipeStep {
       };
 }
 
+enum RecipeSourceType { manual, instagram }
+
+extension RecipeSourceTypeX on RecipeSourceType {
+  String get storageValue => name;
+
+  String get label => this == RecipeSourceType.instagram ? 'Instagram' : 'Manuel';
+
+  static RecipeSourceType fromStorage(String? value) {
+    if (value == RecipeSourceType.instagram.name) {
+      return RecipeSourceType.instagram;
+    }
+    return RecipeSourceType.manual;
+  }
+}
+
 class RecipeDetail {
   const RecipeDetail({
     required this.id,
@@ -146,6 +161,10 @@ class RecipeDetail {
     this.servings,
     this.summary,
     this.sourceUrl,
+    this.sourceType = RecipeSourceType.manual,
+    this.sourceExternalId,
+    this.sourceAuthor,
+    this.videoPath,
     this.vegetarian = false,
     this.vegan = false,
     this.ingredients = const [],
@@ -160,6 +179,10 @@ class RecipeDetail {
   final int? servings;
   final String? summary;
   final String? sourceUrl;
+  final RecipeSourceType sourceType;
+  final String? sourceExternalId;
+  final String? sourceAuthor;
+  final String? videoPath;
   final bool vegetarian;
   final bool vegan;
   final List<RecipeIngredient> ingredients;
@@ -190,6 +213,10 @@ class RecipeDetail {
       servings: json['servings'] as int?,
       summary: json['summary'] as String?,
       sourceUrl: json['sourceUrl'] as String? ?? json['spoonacularSourceUrl'] as String?,
+      sourceType: RecipeSourceTypeX.fromStorage(json['sourceType'] as String?),
+      sourceExternalId: json['sourceExternalId'] as String?,
+      sourceAuthor: json['sourceAuthor'] as String?,
+      videoPath: json['videoPath'] as String?,
       vegetarian: json['vegetarian'] as bool? ?? diets.any((d) => d.toLowerCase() == 'vegetarian'),
       vegan: json['vegan'] as bool? ?? diets.any((d) => d.toLowerCase() == 'vegan'),
       ingredients: ingredients,
@@ -206,6 +233,10 @@ class RecipeDetail {
         'servings': servings,
         'summary': summary,
         'sourceUrl': sourceUrl,
+        if (sourceType != RecipeSourceType.manual) 'sourceType': sourceType.storageValue,
+        if (sourceExternalId != null) 'sourceExternalId': sourceExternalId,
+        if (sourceAuthor != null) 'sourceAuthor': sourceAuthor,
+        if (videoPath != null) 'videoPath': videoPath,
         'vegetarian': vegetarian,
         'vegan': vegan,
         'extendedIngredients': ingredients.map((e) => e.toJson()).toList(),
@@ -214,6 +245,46 @@ class RecipeDetail {
         ],
         'diets': diets,
       };
+
+  RecipeDetail copyWith({
+    int? id,
+    String? title,
+    String? image,
+    int? readyInMinutes,
+    int? servings,
+    String? summary,
+    String? sourceUrl,
+    RecipeSourceType? sourceType,
+    String? sourceExternalId,
+    String? sourceAuthor,
+    String? videoPath,
+    bool? vegetarian,
+    bool? vegan,
+    List<RecipeIngredient>? ingredients,
+    List<RecipeStep>? steps,
+    List<String>? diets,
+    bool clearImage = false,
+    bool clearVideo = false,
+  }) {
+    return RecipeDetail(
+      id: id ?? this.id,
+      title: title ?? this.title,
+      image: clearImage ? null : (image ?? this.image),
+      readyInMinutes: readyInMinutes ?? this.readyInMinutes,
+      servings: servings ?? this.servings,
+      summary: summary ?? this.summary,
+      sourceUrl: sourceUrl ?? this.sourceUrl,
+      sourceType: sourceType ?? this.sourceType,
+      sourceExternalId: sourceExternalId ?? this.sourceExternalId,
+      sourceAuthor: sourceAuthor ?? this.sourceAuthor,
+      videoPath: clearVideo ? null : (videoPath ?? this.videoPath),
+      vegetarian: vegetarian ?? this.vegetarian,
+      vegan: vegan ?? this.vegan,
+      ingredients: ingredients ?? this.ingredients,
+      steps: steps ?? this.steps,
+      diets: diets ?? this.diets,
+    );
+  }
 }
 
 enum MealSlot { lunch, dinner }

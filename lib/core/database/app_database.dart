@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:path/path.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
@@ -40,6 +41,8 @@ class AppDatabase {
   AppDatabase._();
   static final AppDatabase instance = AppDatabase._();
 
+  static const int schemaVersion = 5;
+
   Database? _db;
 
   Future<Database> get database async {
@@ -53,17 +56,19 @@ class AppDatabase {
     final path = join(dir.path, 'app_food.db');
     return openDatabase(
       path,
-      version: 4,
+      version: schemaVersion,
       onCreate: (db, version) async {
         await _createV1(db);
         await _upgradeToV2(db);
         await _upgradeToV3(db);
         await _upgradeToV4(db);
+        await _upgradeToV5(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) await _upgradeToV2(db);
         if (oldVersion < 3) await _upgradeToV3(db);
         if (oldVersion < 4) await _upgradeToV4(db);
+        if (oldVersion < 5) await _upgradeToV5(db);
       },
     );
   }
@@ -156,6 +161,44 @@ class AppDatabase {
         updated_at INTEGER NOT NULL
       )
     ''');
+  }
+
+  Future<void> _upgradeToV5(Database db) async {
+    await _addColumnIfMissing(db, 'user_recipes', 'source_type', 'TEXT');
+    await _addColumnIfMissing(db, 'user_recipes', 'source_url', 'TEXT');
+    await _addColumnIfMissing(db, 'user_recipes', 'source_external_id', 'TEXT');
+    await _addColumnIfMissing(db, 'user_recipes', 'source_author', 'TEXT');
+    await _addColumnIfMissing(db, 'user_recipes', 'video_path', 'TEXT');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_user_recipes_source '
+      'ON user_recipes(source_type, source_url)',
+    );
+  }
+
+  Future<void> _addColumnIfMissing(
+    Database db,
+    String table,
+    String column,
+    String type,
+  ) async {
+    final info = await db.rawQuery('PRAGMA table_info($table)');
+    final exists = info.any((row) => row['name'] == column);
+    if (exists) return;
+    await db.execute('ALTER TABLE $table ADD COLUMN $column $type');
+  }
+
+  @visibleForTesting
+  static Future<void> createLegacyV4Schema(Database db) async {
+    final helper = AppDatabase._();
+    await helper._createV1(db);
+    await helper._upgradeToV2(db);
+    await helper._upgradeToV3(db);
+    await helper._upgradeToV4(db);
+  }
+
+  @visibleForTesting
+  static Future<void> upgradeToV5(Database db) {
+    return AppDatabase._()._upgradeToV5(db);
   }
 
   // --- Recipes cache ---
@@ -705,11 +748,69 @@ class AppDatabase {
       limit: 1,
     );
     if (rows.isEmpty) return null;
-    final json = jsonDecode(rows.first['detail_json'] as String) as Map<String, dynamic>;
+    final row = rows.first;
+    final json = jsonDecode(row['detail_json'] as String) as Map<String, dynamic>;
     return RecipeDetail.fromJson({
       ...json,
       'id': appId,
+      'sourceType': row['source_type'] ?? json['sourceType'],
+      'sourceUrl': row['source_url'] ?? json['sourceUrl'],
+      'sourceExternalId': row['source_external_id'] ?? json['sourceExternalId'],
+      'sourceAuthor': row['source_author'] ?? json['sourceAuthor'],
+      'videoPath': row['video_path'] ?? json['videoPath'],
+      'summary': json['summary'],
     });
+  }
+
+  Future<RecipeSummary?> findUserRecipeBySource({
+    required RecipeSourceType sourceType,
+    required String sourceUrl,
+  }) async {
+    final db = await database;
+    final rows = await db.query(
+      'user_recipes',
+      where: 'source_type = ? AND source_url = ?',
+      whereArgs: [sourceType.storageValue, sourceUrl],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    final row = rows.first;
+    return RecipeSummary(
+      id: UserRecipeIds.toAppId(row['id'] as int),
+      title: row['title'] as String,
+      image: row['image'] as String?,
+      readyInMinutes: row['ready_in_minutes'] as int?,
+      servings: row['servings'] as int?,
+      vegetarian: (row['vegetarian'] as int) == 1,
+      vegan: (row['vegan'] as int) == 1,
+    );
+  }
+
+  RecipeDetail _userRecipeWithId(RecipeDetail detail, int appId) {
+    return detail.copyWith(
+      id: appId,
+      diets: [
+        if (detail.vegan) 'vegan',
+        if (detail.vegetarian) 'vegetarian',
+      ],
+    );
+  }
+
+  Map<String, Object?> _userRecipePayload(RecipeDetail detail, int now) {
+    return {
+      'title': detail.title,
+      'image': detail.image,
+      'ready_in_minutes': detail.readyInMinutes,
+      'servings': detail.servings,
+      'vegetarian': detail.vegetarian ? 1 : 0,
+      'vegan': detail.vegan ? 1 : 0,
+      'source_type': detail.sourceType.storageValue,
+      'source_url': detail.sourceUrl,
+      'source_external_id': detail.sourceExternalId,
+      'source_author': detail.sourceAuthor,
+      'video_path': detail.videoPath,
+      'updated_at': now,
+    };
   }
 
   /// Crée ou met à jour. [detail.id] < 0 existant = update ; sinon insert.
@@ -717,16 +818,7 @@ class AppDatabase {
     final db = await database;
     final now = DateTime.now().millisecondsSinceEpoch;
     final existingDbId = UserRecipeIds.toDbId(detail.id);
-
-    final payload = {
-      'title': detail.title,
-      'image': detail.image,
-      'ready_in_minutes': detail.readyInMinutes,
-      'servings': detail.servings,
-      'vegetarian': detail.vegetarian ? 1 : 0,
-      'vegan': detail.vegan ? 1 : 0,
-      'updated_at': now,
-    };
+    final payload = _userRecipePayload(detail, now);
 
     late int dbId;
     late int appId;
@@ -734,21 +826,7 @@ class AppDatabase {
     if (existingDbId != null) {
       dbId = existingDbId;
       appId = detail.id;
-      final withId = RecipeDetail(
-        id: appId,
-        title: detail.title,
-        image: detail.image,
-        readyInMinutes: detail.readyInMinutes,
-        servings: detail.servings,
-        vegetarian: detail.vegetarian,
-        vegan: detail.vegan,
-        ingredients: detail.ingredients,
-        steps: detail.steps,
-        diets: [
-          if (detail.vegan) 'vegan',
-          if (detail.vegetarian) 'vegetarian',
-        ],
-      );
+      final withId = _userRecipeWithId(detail, appId);
       await db.update(
         'user_recipes',
         {...payload, 'detail_json': jsonEncode(withId.toJson())},
@@ -764,21 +842,7 @@ class AppDatabase {
       'detail_json': '{}',
     });
     appId = UserRecipeIds.toAppId(dbId);
-    final withId = RecipeDetail(
-      id: appId,
-      title: detail.title,
-      image: detail.image,
-      readyInMinutes: detail.readyInMinutes,
-      servings: detail.servings,
-      vegetarian: detail.vegetarian,
-      vegan: detail.vegan,
-      ingredients: detail.ingredients,
-      steps: detail.steps,
-      diets: [
-        if (detail.vegan) 'vegan',
-        if (detail.vegetarian) 'vegetarian',
-      ],
-    );
+    final withId = _userRecipeWithId(detail, appId);
     await db.update(
       'user_recipes',
       {'detail_json': jsonEncode(withId.toJson())},
@@ -795,6 +859,7 @@ class AppDatabase {
     final existing = await getUserRecipe(appId);
     if (existing != null) {
       await RecipeImageStore.instance.deleteIfLocal(existing.image);
+      await RecipeImageStore.instance.deleteIfLocal(existing.videoPath);
       for (final step in existing.steps) {
         await RecipeImageStore.instance.deleteIfLocal(step.imagePath);
       }
