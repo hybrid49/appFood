@@ -22,9 +22,27 @@ class _LocalVideoPlayerState extends State<LocalVideoPlayer> {
     _init();
   }
 
+  @override
+  void didUpdateWidget(covariant LocalVideoPlayer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.path != widget.path) {
+      _controller?.dispose();
+      _controller = null;
+      _error = null;
+      _init();
+    }
+  }
+
   Future<void> _init() async {
     try {
-      final controller = VideoPlayerController.file(File(widget.path));
+      final file = File(widget.path);
+      if (!await file.exists()) {
+        if (mounted) {
+          setState(() => _error = 'missing');
+        }
+        return;
+      }
+      final controller = VideoPlayerController.file(file);
       await controller.initialize();
       if (!mounted) {
         await controller.dispose();

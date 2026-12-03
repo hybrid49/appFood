@@ -4,12 +4,14 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/config/env.dart';
 import '../../../core/data/recipe_image_store.dart';
 import '../../../core/providers/providers.dart';
 import '../../../features/library/presentation/library_screen.dart';
 import '../../../shared/models/recipe.dart';
 import '../data/imported_recipe_draft.dart';
 import '../data/instagram_embed_client.dart';
+import '../data/recipe_analysis_client.dart';
 import '../data/shared_content.dart';
 import '../data/shared_content_receiver.dart';
 
@@ -69,6 +71,10 @@ final instagramEmbedClientProvider = Provider<InstagramEmbedClient>((ref) {
 final importRecipeProvider =
     StateNotifierProvider<ImportRecipeNotifier, ImportRecipeState>((ref) {
   return ImportRecipeNotifier(ref);
+});
+
+final recipeAnalysisClientProvider = Provider<RecipeAnalysisClient>((ref) {
+  return RecipeAnalysisClient(baseUrl: Env.appfoodApiBaseUrl);
 });
 
 class ImportRecipeNotifier extends StateNotifier<ImportRecipeState> {
@@ -252,6 +258,12 @@ class ImportRecipeNotifier extends StateNotifier<ImportRecipeState> {
     bool vegan = false,
     int? readyInMinutes,
     int? servings,
+    int? preparationMinutes,
+    int? cookingMinutes,
+    String? servingsConfidence,
+    String? preparationConfidence,
+    String? cookingConfidence,
+    List<String> analysisWarnings = const [],
     bool forceDuplicate = false,
   }) async {
     if (!forceDuplicate) {
@@ -269,17 +281,29 @@ class ImportRecipeNotifier extends StateNotifier<ImportRecipeState> {
     );
 
     try {
+      var storedVideo = videoPath;
+      if (storedVideo != null && storedVideo.isNotEmpty) {
+        storedVideo =
+            await RecipeImageStore.instance.persistVideoIfOutside(storedVideo);
+      }
+
       final detail = draft.toRecipeDetail(
         title: title,
         description: description,
         imagePath: imagePath,
-        videoPath: videoPath,
+        videoPath: storedVideo,
         ingredients: ingredients,
         steps: steps,
         vegetarian: vegetarian,
         vegan: vegan,
         readyInMinutes: readyInMinutes,
         servings: servings,
+        preparationMinutes: preparationMinutes,
+        cookingMinutes: cookingMinutes,
+        servingsConfidence: servingsConfidence,
+        preparationConfidence: preparationConfidence,
+        cookingConfidence: cookingConfidence,
+        analysisWarnings: analysisWarnings,
       );
       final saved =
           await _ref.read(recipeRepositoryProvider).saveUserRecipe(detail);
@@ -297,6 +321,15 @@ class ImportRecipeNotifier extends StateNotifier<ImportRecipeState> {
       );
       return null;
     }
+  }
+
+  void attachLocalVideo(String path) {
+    final draft = state.draft;
+    if (draft == null || path.trim().isEmpty) return;
+    state = state.copyWith(
+      draft: draft.copyWith(videoPath: path, videoCopyFailed: false),
+      message: 'Vidéo ajoutée. L’analyse ne démarre que si vous la lancez.',
+    );
   }
 
   void clearDuplicate() {

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
+         bootstrap="tests/bootstrap.php"
+         colors="true"
+         cacheDirectory=".phpunit.cache">
+    <testsuites>
+        <testsuite name="appfood">
+            <directory>tests</directory>
+        </testsuite>
+    </testsuites>
+    <php>
+        <env name="APP_ENV" value="test" force="true"/>
+        <env name="APP_DEBUG" value="1" force="true"/>
+        <env name="KERNEL_CLASS" value="App\Kernel" force="true"/>
+        <env name="APP_SECRET" value="test_secret_not_for_production" force="true"/>
+        <env name="OPENAI_API_KEY" value="test-key-not-used" force="true"/>
+        <env name="OPENAI_TRANSCRIPTION_MODEL" value="gpt-4o-mini-transcribe" force="true"/>
+        <env name="OPENAI_VISION_MODEL" value="gpt-4o-mini" force="true"/>
+        <env name="OPENAI_RECIPE_MODEL" value="gpt-4o-mini" force="true"/>
+        <env name="OPENAI_TIMEOUT" value="5" force="true"/>
+        <env name="MAX_VIDEO_SIZE" value="104857600" force="true"/>
+        <env name="MAX_VIDEO_DURATION" value="180" force="true"/>
+        <env name="MAX_EXTRACTED_FRAMES" value="8" force="true"/>
+        <env name="FRAME_INTERVAL_SECONDS" value="2" force="true"/>
+        <env name="TRUSTED_PROXIES" value="127.0.0.1" force="true"/>
+        <env name="CORS_ALLOW_ORIGIN" value="" force="true"/>
+    </php>
+</phpunit>

@@ -9,7 +9,7 @@ Application Flutter **Android** pour explorer des recettes végétariennes et v�
 - **Menu semaine** : planning manuel déjeuner / dîner + liste de courses
 - **Favoris** : sauvegarde locale
 - **Recettes personnelles** : création / édition avec photos d'étapes
-- **Import Instagram (V1, Android)** : partager un Reel vers AppFood pour créer un brouillon
+- **Import Instagram (Android)** : partager un Reel vers AppFood, puis compléter ou analyser la vidéo
 - **Cache SQLite** : limite les appels API (détails recettes 7 jours)
 
 ## Prérequis
@@ -85,6 +85,18 @@ Exemple si Instagram n'envoie que l'URL `https://www.instagram.com/reel/ABC123/`
 - Description : vide
 
 L'utilisateur peut tout compléter manuellement.
+
+### Analyse facultative
+
+Sur le brouillon, le bouton **Analyser avec l'IA** envoie la vidéo locale au backend `appfood-api/` uniquement lorsque l'utilisateur le demande. Instagram peut ne fournir que le lien : le bouton d'import galerie permet alors de joindre le fichier. Rien n'est enregistré tant que l'utilisateur n'a pas vérifié le résultat.
+
+L'URL du backend se configure dans `.env`, sans clé OpenAI :
+
+```bash
+APPFOOD_API_BASE_URL=https://api.exemple.fr
+```
+
+Le déploiement du serveur est décrit dans `appfood-api/README.md`.
 
 ### Tests ADB (simulation de partage)
 

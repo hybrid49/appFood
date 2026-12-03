@@ -90,6 +90,12 @@ class ImportedRecipeDraft {
     bool vegan = false,
     int? readyInMinutes,
     int? servings,
+    int? preparationMinutes,
+    int? cookingMinutes,
+    String? servingsConfidence,
+    String? preparationConfidence,
+    String? cookingConfidence,
+    List<String> analysisWarnings = const [],
     String? title,
     String? description,
     String? imagePath,
@@ -109,6 +115,12 @@ class ImportedRecipeDraft {
       sourceExternalId: sourceExternalId,
       sourceAuthor: sourceAuthor,
       videoPath: videoPath ?? this.videoPath,
+      preparationMinutes: preparationMinutes,
+      cookingMinutes: cookingMinutes,
+      servingsConfidence: servingsConfidence,
+      preparationConfidence: preparationConfidence,
+      cookingConfidence: cookingConfidence,
+      analysisWarnings: analysisWarnings,
       vegetarian: vegetarianFlag,
       vegan: veganFlag,
       readyInMinutes: readyInMinutes,
@@ -153,10 +165,10 @@ class ImportAssembler {
             : null);
 
     final mixedImage = share.type == SharedContentType.mixed && share.isImageMime
-        ? share.localFilePath
+        ? (persistedImagePath ?? share.localFilePath)
         : imagePath;
     final mixedVideo = share.type == SharedContentType.mixed && share.isVideoMime
-        ? share.localFilePath
+        ? (persistedVideoPath ?? share.localFilePath)
         : videoPath;
 
     return ImportedRecipeDraft.fromInstagram(

@@ -3,7 +3,6 @@ package com.appfood.app_food
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
-import android.webkit.MimeTypeMap
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
@@ -165,6 +164,19 @@ class MainActivity : FlutterActivity() {
             dir.mkdirs()
         }
         val dest = File(dir, "share_${System.currentTimeMillis()}$ext")
+        if (uri.scheme == "file") {
+            val source = uri.path?.let { File(it) }
+            if (source != null && source.isFile && source.canRead()) {
+                if (source.length() <= 0L) {
+                    throw IOException("empty_file")
+                }
+                if (source.length() > maxCopyBytes) {
+                    throw IOException("file_too_large")
+                }
+                source.copyTo(dest, overwrite = true)
+                return dest.absolutePath
+            }
+        }
         val input = contentResolver.openInputStream(uri)
             ?: throw IOException("unable_to_open_stream")
         input.use { stream ->
@@ -183,32 +195,44 @@ class MainActivity : FlutterActivity() {
                 }
             }
         }
+        if (!dest.exists() || dest.length() <= 0L) {
+            dest.delete()
+            throw IOException("empty_file")
+        }
         return dest.absolutePath
     }
 
     private fun extensionFor(uri: Uri, mimeType: String?): String {
         val mime = mimeType?.lowercase()
         if (mime != null) {
-            when {
-                mime == "video/mp4" -> return ".mp4"
-                mime == "video/webm" -> return ".webm"
-                mime.startsWith("video/") -> return ".mp4"
-                mime == "image/png" -> return ".png"
-                mime == "image/webp" -> return ".webp"
-                mime == "image/gif" -> return ".gif"
-                mime.startsWith("image/") -> return ".jpg"
+            val fromMime = when {
+                mime == "video/mp4" || mime == "video/mpeg" -> ".mp4"
+                mime == "video/webm" -> ".webm"
+                mime == "video/quicktime" -> ".mov"
+                mime == "video/x-matroska" -> ".mkv"
+                mime == "video/3gpp" || mime == "video/3gpp2" -> ".3gp"
+                mime.startsWith("video/") -> ".mp4"
+                mime == "image/png" -> ".png"
+                mime == "image/webp" -> ".webp"
+                mime == "image/gif" -> ".gif"
+                mime.startsWith("image/") -> ".jpg"
+                else -> null
             }
-            MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)?.let {
-                return ".$it"
-            }
+            if (fromMime != null) return fromMime
         }
         val last = uri.lastPathSegment
         val dot = last?.lastIndexOf('.') ?: -1
         if (last != null && dot >= 0 && dot < last.length - 1) {
-            return last.substring(dot)
+            val candidate = last.substring(dot).lowercase()
+            if (candidate in allowedExtensions) return candidate
         }
         return ".bin"
     }
+
+    private val allowedExtensions = setOf(
+        ".mp4", ".webm", ".mov", ".mkv", ".3gp", ".m4v",
+        ".jpg", ".jpeg", ".png", ".webp", ".gif",
+    )
 
     private fun fingerprintHash(value: String): String {
         val digest = MessageDigest.getInstance("SHA-256").digest(value.toByteArray())

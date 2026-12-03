@@ -1,0 +1,10 @@
+services:
+  api:
+    build: .
+    # 8080 est déjà utilisé sur le VPS (tournois.charrierpaul.fr).
+    # Le conteneur continue d'écouter en interne sur 8080.
+    ports:
+      - "8096:8080"
+    env_file:
+      - .env
+    restart: unless-stopped

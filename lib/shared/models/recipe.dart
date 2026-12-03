@@ -82,6 +82,9 @@ class RecipeIngredient {
     this.amount,
     this.unit,
     this.image,
+    this.confidence,
+    this.provenance,
+    this.timestampSeconds,
   });
 
   final String name;
@@ -90,6 +93,13 @@ class RecipeIngredient {
   final String? unit;
   final String? image;
 
+  /// explicit, observed, inferred, unavailable — jamais une probabilité.
+  final String? confidence;
+
+  /// description, audio, video, inferred.
+  final String? provenance;
+  final int? timestampSeconds;
+
   factory RecipeIngredient.fromJson(Map<String, dynamic> json) {
     return RecipeIngredient(
       name: json['name'] as String? ?? json['originalName'] as String? ?? '',
@@ -97,6 +107,10 @@ class RecipeIngredient {
       amount: (json['amount'] as num?)?.toDouble(),
       unit: json['unit'] as String?,
       image: json['image'] as String?,
+      confidence: json['confidence'] as String?,
+      provenance: json['provenance'] as String? ?? json['source'] as String?,
+      timestampSeconds: (json['timestampSeconds'] as num?)?.toInt() ??
+          (json['timestamp'] as num?)?.toInt(),
     );
   }
 
@@ -106,6 +120,9 @@ class RecipeIngredient {
         'amount': amount,
         'unit': unit,
         'image': image,
+        if (confidence != null) 'confidence': confidence,
+        if (provenance != null) 'provenance': provenance,
+        if (timestampSeconds != null) 'timestampSeconds': timestampSeconds,
       };
 }
 
@@ -114,6 +131,11 @@ class RecipeStep {
     required this.number,
     required this.step,
     this.imagePath,
+    this.durationMinutes,
+    this.temperature,
+    this.confidence,
+    this.provenance,
+    this.timestampSeconds,
   });
 
   final int number;
@@ -121,12 +143,24 @@ class RecipeStep {
 
   /// Chemin local (recette perso) ou URL éventuelle.
   final String? imagePath;
+  final int? durationMinutes;
+  final String? temperature;
+  final String? confidence;
+  final String? provenance;
+  final int? timestampSeconds;
 
   factory RecipeStep.fromJson(Map<String, dynamic> json) {
     return RecipeStep(
       number: json['number'] as int? ?? 0,
-      step: json['step'] as String? ?? '',
+      step: json['step'] as String? ?? json['description'] as String? ?? '',
       imagePath: json['imagePath'] as String? ?? json['image'] as String?,
+      durationMinutes: (json['durationMinutes'] as num?)?.toInt() ??
+          (json['duration'] as num?)?.toInt(),
+      temperature: json['temperature'] as String?,
+      confidence: json['confidence'] as String?,
+      provenance: json['provenance'] as String? ?? json['source'] as String?,
+      timestampSeconds: (json['timestampSeconds'] as num?)?.toInt() ??
+          (json['timestamp'] as num?)?.toInt(),
     );
   }
 
@@ -134,6 +168,11 @@ class RecipeStep {
         'number': number,
         'step': step,
         if (imagePath != null) 'imagePath': imagePath,
+        if (durationMinutes != null) 'durationMinutes': durationMinutes,
+        if (temperature != null) 'temperature': temperature,
+        if (confidence != null) 'confidence': confidence,
+        if (provenance != null) 'provenance': provenance,
+        if (timestampSeconds != null) 'timestampSeconds': timestampSeconds,
       };
 }
 
@@ -165,6 +204,12 @@ class RecipeDetail {
     this.sourceExternalId,
     this.sourceAuthor,
     this.videoPath,
+    this.preparationMinutes,
+    this.cookingMinutes,
+    this.servingsConfidence,
+    this.preparationConfidence,
+    this.cookingConfidence,
+    this.analysisWarnings = const [],
     this.vegetarian = false,
     this.vegan = false,
     this.ingredients = const [],
@@ -183,6 +228,12 @@ class RecipeDetail {
   final String? sourceExternalId;
   final String? sourceAuthor;
   final String? videoPath;
+  final int? preparationMinutes;
+  final int? cookingMinutes;
+  final String? servingsConfidence;
+  final String? preparationConfidence;
+  final String? cookingConfidence;
+  final List<String> analysisWarnings;
   final bool vegetarian;
   final bool vegan;
   final List<RecipeIngredient> ingredients;
@@ -217,6 +268,14 @@ class RecipeDetail {
       sourceExternalId: json['sourceExternalId'] as String?,
       sourceAuthor: json['sourceAuthor'] as String?,
       videoPath: json['videoPath'] as String?,
+      preparationMinutes: (json['preparationMinutes'] as num?)?.toInt(),
+      cookingMinutes: (json['cookingMinutes'] as num?)?.toInt(),
+      servingsConfidence: json['servingsConfidence'] as String?,
+      preparationConfidence: json['preparationConfidence'] as String?,
+      cookingConfidence: json['cookingConfidence'] as String?,
+      analysisWarnings: ((json['analysisWarnings'] as List?) ?? [])
+          .map((e) => e.toString())
+          .toList(),
       vegetarian: json['vegetarian'] as bool? ?? diets.any((d) => d.toLowerCase() == 'vegetarian'),
       vegan: json['vegan'] as bool? ?? diets.any((d) => d.toLowerCase() == 'vegan'),
       ingredients: ingredients,
@@ -237,6 +296,13 @@ class RecipeDetail {
         if (sourceExternalId != null) 'sourceExternalId': sourceExternalId,
         if (sourceAuthor != null) 'sourceAuthor': sourceAuthor,
         if (videoPath != null) 'videoPath': videoPath,
+        if (preparationMinutes != null) 'preparationMinutes': preparationMinutes,
+        if (cookingMinutes != null) 'cookingMinutes': cookingMinutes,
+        if (servingsConfidence != null) 'servingsConfidence': servingsConfidence,
+        if (preparationConfidence != null)
+          'preparationConfidence': preparationConfidence,
+        if (cookingConfidence != null) 'cookingConfidence': cookingConfidence,
+        if (analysisWarnings.isNotEmpty) 'analysisWarnings': analysisWarnings,
         'vegetarian': vegetarian,
         'vegan': vegan,
         'extendedIngredients': ingredients.map((e) => e.toJson()).toList(),
@@ -258,6 +324,12 @@ class RecipeDetail {
     String? sourceExternalId,
     String? sourceAuthor,
     String? videoPath,
+    int? preparationMinutes,
+    int? cookingMinutes,
+    String? servingsConfidence,
+    String? preparationConfidence,
+    String? cookingConfidence,
+    List<String>? analysisWarnings,
     bool? vegetarian,
     bool? vegan,
     List<RecipeIngredient>? ingredients,
@@ -278,6 +350,13 @@ class RecipeDetail {
       sourceExternalId: sourceExternalId ?? this.sourceExternalId,
       sourceAuthor: sourceAuthor ?? this.sourceAuthor,
       videoPath: clearVideo ? null : (videoPath ?? this.videoPath),
+      preparationMinutes: preparationMinutes ?? this.preparationMinutes,
+      cookingMinutes: cookingMinutes ?? this.cookingMinutes,
+      servingsConfidence: servingsConfidence ?? this.servingsConfidence,
+      preparationConfidence:
+          preparationConfidence ?? this.preparationConfidence,
+      cookingConfidence: cookingConfidence ?? this.cookingConfidence,
+      analysisWarnings: analysisWarnings ?? this.analysisWarnings,
       vegetarian: vegetarian ?? this.vegetarian,
       vegan: vegan ?? this.vegan,
       ingredients: ingredients ?? this.ingredients,

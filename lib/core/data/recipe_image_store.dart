@@ -37,6 +37,14 @@ class RecipeImageStore {
     return dest;
   }
 
+  /// Copie la vidéo seulement si elle n'est pas déjà dans le dossier privé.
+  Future<String> persistVideoIfOutside(String sourcePath) async {
+    final dir = await _videoDir();
+    final normalized = p.normalize(sourcePath);
+    if (p.isWithin(dir.path, normalized)) return normalized;
+    return persistVideo(sourcePath);
+  }
+
   /// Copie une vidéo partagée dans le stockage privé de l'app.
   Future<String> persistVideo(String sourcePath, {String? prefix}) async {
     final dir = await _videoDir();

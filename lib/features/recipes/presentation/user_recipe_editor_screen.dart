@@ -6,7 +6,10 @@ import 'package:image_picker/image_picker.dart';
 import '../../../core/data/recipe_image_store.dart';
 import '../../../core/providers/providers.dart';
 import '../../../shared/models/recipe.dart';
+import '../../../shared/widgets/provenance_hint.dart';
 import '../../../shared/widgets/recipe_image.dart';
+import '../../import/data/recipe_form_mapping.dart';
+import '../../import/data/source_launcher.dart';
 import '../../library/presentation/library_screen.dart';
 
 class UserRecipeEditorScreen extends ConsumerStatefulWidget {
@@ -27,8 +30,12 @@ class _UserRecipeEditorScreenState
   final _timeCtrl = TextEditingController(text: '30');
   final _servingsCtrl = TextEditingController(text: '2');
   final _ingredientCtrls = <TextEditingController>[TextEditingController()];
+  final _ingredientPrevious = <RecipeIngredient?>[null];
   final _stepCtrls = <TextEditingController>[TextEditingController()];
+  final _stepDuration = <TextEditingController>[TextEditingController()];
+  final _stepTemperature = <TextEditingController>[TextEditingController()];
   final _stepImages = <String?>[null];
+  final _stepPrevious = <RecipeStep?>[null];
 
   String? _coverPath;
   String? _sourceUrl;
@@ -36,6 +43,12 @@ class _UserRecipeEditorScreenState
   String? _sourceExternalId;
   String? _sourceAuthor;
   String? _videoPath;
+  int? _preparationMinutes;
+  int? _cookingMinutes;
+  String? _servingsConfidence;
+  String? _preparationConfidence;
+  String? _cookingConfidence;
+  List<String> _analysisWarnings = const [];
   bool _vegetarian = true;
   bool _vegan = false;
   bool _loading = false;
@@ -67,6 +80,12 @@ class _UserRecipeEditorScreenState
         _sourceExternalId = detail.sourceExternalId;
         _sourceAuthor = detail.sourceAuthor;
         _videoPath = detail.videoPath;
+        _preparationMinutes = detail.preparationMinutes;
+        _cookingMinutes = detail.cookingMinutes;
+        _servingsConfidence = detail.servingsConfidence;
+        _preparationConfidence = detail.preparationConfidence;
+        _cookingConfidence = detail.cookingConfidence;
+        _analysisWarnings = detail.analysisWarnings;
         _vegetarian = detail.vegetarian || detail.vegan;
         _vegan = detail.vegan;
 
@@ -80,12 +99,25 @@ class _UserRecipeEditorScreenState
                 ? [TextEditingController()]
                 : detail.ingredients.map(
                     (i) => TextEditingController(
-                      text: i.original.isNotEmpty ? i.original : i.name,
+                      text: RecipeFormMapping.ingredientText(i),
                     ),
                   ),
           );
+        _ingredientPrevious
+          ..clear()
+          ..addAll(
+            detail.ingredients.isEmpty
+                ? [null]
+                : detail.ingredients,
+          );
 
         for (final c in _stepCtrls) {
+          c.dispose();
+        }
+        for (final c in _stepDuration) {
+          c.dispose();
+        }
+        for (final c in _stepTemperature) {
           c.dispose();
         }
         _stepCtrls
@@ -95,6 +127,26 @@ class _UserRecipeEditorScreenState
                 ? [TextEditingController()]
                 : detail.steps.map((s) => TextEditingController(text: s.step)),
           );
+        _stepDuration
+          ..clear()
+          ..addAll(
+            detail.steps.isEmpty
+                ? [TextEditingController()]
+                : detail.steps.map(
+                    (s) => TextEditingController(
+                      text: s.durationMinutes?.toString() ?? '',
+                    ),
+                  ),
+          );
+        _stepTemperature
+          ..clear()
+          ..addAll(
+            detail.steps.isEmpty
+                ? [TextEditingController()]
+                : detail.steps.map(
+                    (s) => TextEditingController(text: s.temperature ?? ''),
+                  ),
+          );
         _stepImages
           ..clear()
           ..addAll(
@@ -102,6 +154,9 @@ class _UserRecipeEditorScreenState
                 ? [null]
                 : detail.steps.map((s) => s.imagePath),
           );
+        _stepPrevious
+          ..clear()
+          ..addAll(detail.steps.isEmpty ? [null] : detail.steps);
       } catch (_) {}
     }
     if (mounted) setState(() => _booting = false);
@@ -117,6 +172,12 @@ class _UserRecipeEditorScreenState
       c.dispose();
     }
     for (final c in _stepCtrls) {
+      c.dispose();
+    }
+    for (final c in _stepDuration) {
+      c.dispose();
+    }
+    for (final c in _stepTemperature) {
       c.dispose();
     }
     super.dispose();
@@ -154,6 +215,23 @@ class _UserRecipeEditorScreenState
     return RecipeImageStore.instance.persist(file.path);
   }
 
+  void _moveEditorStep(int index, int delta) {
+    final target = index + delta;
+    if (target < 0 || target >= _stepCtrls.length) return;
+    setState(() {
+      final ctrl = _stepCtrls.removeAt(index);
+      final duration = _stepDuration.removeAt(index);
+      final temperature = _stepTemperature.removeAt(index);
+      final image = _stepImages.removeAt(index);
+      final previous = _stepPrevious.removeAt(index);
+      _stepCtrls.insert(target, ctrl);
+      _stepDuration.insert(target, duration);
+      _stepTemperature.insert(target, temperature);
+      _stepImages.insert(target, image);
+      _stepPrevious.insert(target, previous);
+    });
+  }
+
   Future<void> _save() async {
     final title = _titleCtrl.text.trim();
     if (title.isEmpty) {
@@ -163,11 +241,17 @@ class _UserRecipeEditorScreenState
       return;
     }
 
-    final ingredients = _ingredientCtrls
-        .map((c) => c.text.trim())
-        .where((t) => t.isNotEmpty)
-        .map((t) => RecipeIngredient(name: t, original: t))
-        .toList();
+    final ingredients = <RecipeIngredient>[];
+    for (var i = 0; i < _ingredientCtrls.length; i++) {
+      final text = _ingredientCtrls[i].text.trim();
+      if (text.isEmpty) continue;
+      ingredients.add(
+        RecipeFormMapping.ingredientFromEdit(
+          text: text,
+          previous: _ingredientPrevious[i],
+        ),
+      );
+    }
 
     final steps = <RecipeStep>[];
     var n = 1;
@@ -176,10 +260,13 @@ class _UserRecipeEditorScreenState
       final image = _stepImages[i];
       if (text.isEmpty && image == null) continue;
       steps.add(
-        RecipeStep(
+        RecipeFormMapping.stepFromEdit(
           number: n,
-          step: text.isEmpty ? 'Étape $n' : text,
+          text: text,
           imagePath: image,
+          durationText: _stepDuration[i].text,
+          temperature: _stepTemperature[i].text,
+          previous: _stepPrevious[i],
         ),
       );
       n++;
@@ -208,6 +295,12 @@ class _UserRecipeEditorScreenState
         sourceExternalId: _sourceExternalId,
         sourceAuthor: _sourceAuthor,
         videoPath: _videoPath,
+        preparationMinutes: _preparationMinutes,
+        cookingMinutes: _cookingMinutes,
+        servingsConfidence: _servingsConfidence,
+        preparationConfidence: _preparationConfidence,
+        cookingConfidence: _cookingConfidence,
+        analysisWarnings: _analysisWarnings,
         vegetarian: _vegetarian || _vegan,
         vegan: _vegan,
         ingredients: ingredients,
@@ -306,6 +399,42 @@ class _UserRecipeEditorScreenState
             ),
           ),
           const SizedBox(height: 20),
+          if (_sourceUrl != null && _sourceUrl!.trim().isNotEmpty) ...[
+            Text('Source', style: theme.textTheme.titleSmall),
+            const SizedBox(height: 8),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _sourceType.label,
+                      style: theme.textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 6),
+                    SelectableText(_sourceUrl!),
+                    const SizedBox(height: 8),
+                    OutlinedButton.icon(
+                      onPressed: () async {
+                        final opened = await SourceLauncher.open(_sourceUrl!);
+                        if (!opened && context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Impossible d’ouvrir la publication.'),
+                            ),
+                          );
+                        }
+                      },
+                      icon: const Icon(Icons.open_in_new),
+                      label: const Text('Ouvrir la publication'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 20),
+          ],
           TextField(
             controller: _titleCtrl,
             textCapitalization: TextCapitalization.sentences,
@@ -377,35 +506,51 @@ class _UserRecipeEditorScreenState
           Text('Ingrédients', style: theme.textTheme.headlineSmall),
           const SizedBox(height: 8),
           ...List.generate(_ingredientCtrls.length, (i) {
+            final previous = _ingredientPrevious[i];
+            final unchanged = previous != null &&
+                _ingredientCtrls[i].text.trim() ==
+                    RecipeFormMapping.ingredientText(previous);
             return Padding(
               padding: const EdgeInsets.only(bottom: 8),
-              child: Row(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _ingredientCtrls[i],
-                      textCapitalization: TextCapitalization.sentences,
-                      decoration: InputDecoration(
-                        hintText: 'Ingrédient ${i + 1}',
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _ingredientCtrls[i],
+                          textCapitalization: TextCapitalization.sentences,
+                          decoration: InputDecoration(
+                            hintText: 'Ingrédient ${i + 1}',
+                          ),
+                        ),
                       ),
-                    ),
+                      IconButton(
+                        onPressed: _ingredientCtrls.length <= 1
+                            ? null
+                            : () => setState(() {
+                                  _ingredientCtrls.removeAt(i).dispose();
+                                  _ingredientPrevious.removeAt(i);
+                                }),
+                        icon: const Icon(Icons.remove_circle_outline),
+                      ),
+                    ],
                   ),
-                  IconButton(
-                    onPressed: _ingredientCtrls.length <= 1
-                        ? null
-                        : () => setState(() {
-                              _ingredientCtrls.removeAt(i).dispose();
-                            }),
-                    icon: const Icon(Icons.remove_circle_outline),
+                  ProvenanceHint(
+                    confidence: unchanged ? previous.confidence : null,
+                    provenance: unchanged ? previous.provenance : null,
+                    timestampSeconds: unchanged ? previous.timestampSeconds : null,
                   ),
                 ],
               ),
             );
           }),
           TextButton.icon(
-            onPressed: () => setState(
-              () => _ingredientCtrls.add(TextEditingController()),
-            ),
+            onPressed: () => setState(() {
+              _ingredientCtrls.add(TextEditingController());
+              _ingredientPrevious.add(null);
+            }),
             icon: const Icon(Icons.add),
             label: const Text('Ajouter un ingrédient'),
           ),
@@ -417,6 +562,14 @@ class _UserRecipeEditorScreenState
           ),
           const SizedBox(height: 12),
           ...List.generate(_stepCtrls.length, (i) {
+            final previous = _stepPrevious[i];
+            final unchanged = previous != null &&
+                RecipeFormMapping.stepFieldsMatch(
+                  step: previous,
+                  text: _stepCtrls[i].text,
+                  durationText: _stepDuration[i].text,
+                  temperature: _stepTemperature[i].text,
+                );
             return Card(
               margin: const EdgeInsets.only(bottom: 12),
               child: Padding(
@@ -431,11 +584,26 @@ class _UserRecipeEditorScreenState
                           style: theme.textTheme.titleMedium,
                         ),
                         const Spacer(),
+                        IconButton(
+                          tooltip: 'Monter',
+                          onPressed: i == 0 ? null : () => _moveEditorStep(i, -1),
+                          icon: const Icon(Icons.arrow_upward),
+                        ),
+                        IconButton(
+                          tooltip: 'Descendre',
+                          onPressed: i == _stepCtrls.length - 1
+                              ? null
+                              : () => _moveEditorStep(i, 1),
+                          icon: const Icon(Icons.arrow_downward),
+                        ),
                         if (_stepCtrls.length > 1)
                           IconButton(
                             onPressed: () => setState(() {
                               _stepCtrls.removeAt(i).dispose();
+                              _stepDuration.removeAt(i).dispose();
+                              _stepTemperature.removeAt(i).dispose();
                               _stepImages.removeAt(i);
+                              _stepPrevious.removeAt(i);
                             }),
                             icon: const Icon(Icons.delete_outline),
                           ),
@@ -448,6 +616,35 @@ class _UserRecipeEditorScreenState
                       decoration: const InputDecoration(
                         hintText: 'Décrivez l’étape…',
                       ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _stepDuration[i],
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                              hintText: 'Durée (min)',
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: TextField(
+                            controller: _stepTemperature[i],
+                            decoration: const InputDecoration(
+                              hintText: 'Température',
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    ProvenanceHint(
+                      confidence: unchanged ? previous.confidence : null,
+                      provenance: unchanged ? previous.provenance : null,
+                      timestampSeconds:
+                          unchanged ? previous.timestampSeconds : null,
                     ),
                     const SizedBox(height: 10),
                     if (_stepImages[i] != null)
@@ -489,7 +686,10 @@ class _UserRecipeEditorScreenState
           OutlinedButton.icon(
             onPressed: () => setState(() {
               _stepCtrls.add(TextEditingController());
+              _stepDuration.add(TextEditingController());
+              _stepTemperature.add(TextEditingController());
               _stepImages.add(null);
+              _stepPrevious.add(null);
             }),
             icon: const Icon(Icons.add),
             label: const Text('Ajouter une étape'),

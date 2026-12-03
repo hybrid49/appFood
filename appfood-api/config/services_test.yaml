@@ -1,0 +1,5 @@
+services:
+  App\Tests\Double\FakeOpenAiGateway: ~
+
+  App\Service\OpenAI\OpenAiGateway:
+    alias: App\Tests\Double\FakeOpenAiGateway

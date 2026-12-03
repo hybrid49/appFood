@@ -1,0 +1,6 @@
+framework:
+  rate_limiter:
+    recipe_analyze:
+      policy: sliding_window
+      limit: 6
+      interval: '10 minutes'

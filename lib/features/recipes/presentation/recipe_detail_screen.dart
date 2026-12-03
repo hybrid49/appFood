@@ -11,8 +11,10 @@ import '../../../core/utils/serving_scaler.dart';
 import '../../../shared/models/recipe.dart';
 import '../../../shared/utils/recipe_title.dart';
 import '../../../shared/widgets/local_video_player.dart';
+import '../../../shared/widgets/provenance_hint.dart';
 import '../../../shared/widgets/recipe_image.dart';
 import '../../import/data/instagram_embed_parser.dart';
+import '../../import/data/source_launcher.dart';
 import '../../library/presentation/library_screen.dart';
 
 final _recipeDetailProvider =
@@ -262,12 +264,22 @@ class _RecipeDetailScreenState extends ConsumerState<RecipeDetailScreen> {
                               ),
                               const SizedBox(width: 12),
                               Expanded(
-                                child: Text(
-                                  ServingScaler.formatIngredient(
-                                    ing,
-                                    scale: scale,
-                                  ),
-                                  style: theme.textTheme.bodyLarge,
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      ServingScaler.formatIngredient(
+                                        ing,
+                                        scale: scale,
+                                      ),
+                                      style: theme.textTheme.bodyLarge,
+                                    ),
+                                    ProvenanceHint(
+                                      confidence: ing.confidence,
+                                      provenance: ing.provenance,
+                                      timestampSeconds: ing.timestampSeconds,
+                                    ),
+                                  ],
                                 ),
                               ),
                               if (IngredientSubstitutions.alternativesFor(
@@ -345,6 +357,27 @@ class _RecipeDetailScreenState extends ConsumerState<RecipeDetailScreen> {
                                             theme.textTheme.bodyLarge?.copyWith(
                                           height: 1.45,
                                         ),
+                                      ),
+                                      if (step.durationMinutes != null ||
+                                          (step.temperature != null &&
+                                              step.temperature!.isNotEmpty))
+                                        Padding(
+                                          padding: const EdgeInsets.only(top: 4),
+                                          child: Text(
+                                            [
+                                              if (step.durationMinutes != null)
+                                                '${step.durationMinutes} min',
+                                              if (step.temperature != null &&
+                                                  step.temperature!.isNotEmpty)
+                                                step.temperature!,
+                                            ].join(' · '),
+                                            style: theme.textTheme.bodySmall,
+                                          ),
+                                        ),
+                                      ProvenanceHint(
+                                        confidence: step.confidence,
+                                        provenance: step.provenance,
+                                        timestampSeconds: step.timestampSeconds,
                                       ),
                                     ],
                                   ),
@@ -570,6 +603,21 @@ class _InstagramSourceCard extends StatelessWidget {
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: () async {
+                  final opened = await SourceLauncher.open(detail.sourceUrl!);
+                  if (!opened && context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Impossible d’ouvrir la publication.'),
+                      ),
+                    );
+                  }
+                },
+                icon: const Icon(Icons.open_in_new),
+                label: const Text('Ouvrir la publication'),
               ),
             ],
             if (detail.sourceAuthor != null &&

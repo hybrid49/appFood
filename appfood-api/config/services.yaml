@@ -1,0 +1,47 @@
+parameters:
+  env(CORS_ALLOW_ORIGIN): ''
+  env(FFMPEG_BINARY): 'ffmpeg'
+  env(FFPROBE_BINARY): 'ffprobe'
+  app.openai_api_key: '%env(OPENAI_API_KEY)%'
+  app.openai_transcription_model: '%env(OPENAI_TRANSCRIPTION_MODEL)%'
+  app.openai_vision_model: '%env(OPENAI_VISION_MODEL)%'
+  app.openai_recipe_model: '%env(OPENAI_RECIPE_MODEL)%'
+  app.openai_timeout: '%env(int:OPENAI_TIMEOUT)%'
+  app.max_video_size: '%env(int:MAX_VIDEO_SIZE)%'
+  app.max_video_duration: '%env(int:MAX_VIDEO_DURATION)%'
+  app.max_extracted_frames: '%env(int:MAX_EXTRACTED_FRAMES)%'
+  app.frame_interval_seconds: '%env(int:FRAME_INTERVAL_SECONDS)%'
+  app.cors_allow_origin: '%env(CORS_ALLOW_ORIGIN)%'
+  app.ffmpeg_binary: '%env(FFMPEG_BINARY)%'
+  app.ffprobe_binary: '%env(FFPROBE_BINARY)%'
+
+services:
+  _defaults:
+    autowire: true
+    autoconfigure: true
+    bind:
+      string $ffmpegBinary: '%app.ffmpeg_binary%'
+      string $ffprobeBinary: '%app.ffprobe_binary%'
+      string $apiKey: '%app.openai_api_key%'
+      string $transcriptionModel: '%app.openai_transcription_model%'
+      string $visionModel: '%app.openai_vision_model%'
+      string $recipeModel: '%app.openai_recipe_model%'
+      int $openAiTimeout: '%app.openai_timeout%'
+      int $maxBytes: '%app.max_video_size%'
+      int $maxDurationSeconds: '%app.max_video_duration%'
+      int $maxFrames: '%app.max_extracted_frames%'
+      int $frameIntervalSeconds: '%app.frame_interval_seconds%'
+      string $allowOrigin: '%app.cors_allow_origin%'
+
+  App\:
+    resource: '../src/'
+    exclude:
+      - '../src/Kernel.php'
+      - '../src/DTO/'
+      - '../src/Exception/'
+
+  App\Service\OpenAI\OpenAiGateway:
+    alias: App\Service\OpenAI\HttpOpenAiGateway
+
+  App\Service\Video\VideoProcessor:
+    alias: App\Service\Video\FfmpegVideoProcessor
